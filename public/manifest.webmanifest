@@ -1,0 +1,19 @@
+{
+  "id": "/",
+  "name": "BreathBank",
+  "short_name": "BreathBank",
+  "description": "Privacy-first urban air quality assistant and clean-air budget ledger for families and communities.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "theme_color": "#EAF6FF",
+  "background_color": "#EAF6FF",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
