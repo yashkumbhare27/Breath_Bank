@@ -37,7 +37,7 @@ export const LedgerScreen: React.FC = () => {
     household?.members.find((m) => m.id === selectedMemberId) ?? household?.members[0] ?? null;
   const nowDate = useMemo(() => new Date(nowClockMs), [nowClockMs]);
   const todayKey = formatLocalDateKey(nowDate);
-  const storedEntries = dailyLedgers[todayKey] ?? [];
+  const storedEntries = useMemo(() => dailyLedgers[todayKey] ?? [], [dailyLedgers, todayKey]);
 
   const summary = useMemo(() => {
     if (!household || !member) return null;

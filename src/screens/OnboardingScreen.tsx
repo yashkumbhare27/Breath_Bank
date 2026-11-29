@@ -194,21 +194,18 @@ export const OnboardingScreen: React.FC = () => {
       cookingFuel: fuel,
       purifierStatus: purifier,
       purifierCadrM3h: purifier === 'have_one' ? cadr : 0,
-      societyName: societyName.trim() || undefined,
+      societyName: societyName.trim() || '',
       members: draftMembers,
     });
     setOpen(false);
     setStep(1);
   };
 
-  const canProceedStep =
-    step === 1
-      ? true
-      : step === 2
-        ? Boolean(selectedLoc)
-        : step === 3
-          ? draftMembers.length > 0
-          : true;
+  const canProceedStep = (() => {
+    if (step === 2) return Boolean(selectedLoc);
+    if (step === 3) return draftMembers.length > 0;
+    return true;
+  })();
 
   const primaryMember = draftMembers[0];
   const allowanceUg = primaryMember ? computeAllowance(primaryMember).allowanceUg : 0;

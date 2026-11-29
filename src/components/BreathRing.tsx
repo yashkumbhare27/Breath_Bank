@@ -130,17 +130,15 @@ export const BreathRing: React.FC<BreathRingProps> = ({
           aria-live="polite"
         >
           <span className="text-xs font-medium text-[var(--bb-muted)]">
-            {emergencyMode
-              ? 'Saved today'
-              : isOver
-                ? simpleMode
-                  ? 'Over limit'
-                  : 'Over allowance'
-                : 'Left today'}
+            {(() => {
+              if (emergencyMode) return 'Saved today';
+              if (!isOver) return 'Left today';
+              return simpleMode ? 'Over limit' : 'Over allowance';
+            })()}
           </span>
 
           <span className="font-mono-num text-3xl font-bold tracking-tight leading-none mt-1 text-[var(--bb-ink)]">
-            {headlineOverride ?? (emergencyMode ? `${savedUg}` : `${Math.abs(balance)}`)}
+            {headlineOverride ?? `${emergencyMode ? savedUg : Math.abs(balance)}`}
             <span className="text-sm font-normal ml-1 text-[var(--bb-muted)]">ug</span>
           </span>
 

@@ -68,11 +68,33 @@ export function computeIndoorConcentration(params: {
   return Math.round(cIn * 10) / 10;
 }
 
+function getAgeVentilationScale(ageGroup: MemberProfile['ageGroup']): number {
+  if (ageGroup === 'child_6_12') return 0.72;
+  if (ageGroup === 'senior') return 0.85;
+  return 1.0;
+}
+
+function getCommuteDurationHours(commuteKm: number): number {
+  if (commuteKm > 10) return 2;
+  return commuteKm > 0 ? 1 : 0;
+}
+
+function getCommuteIntensity(mode: CommuteMode): PlanBlock['intensity'] {
+  if (mode === 'cycle') return 'brisk';
+  return mode === 'walk' ? 'light' : 'rest';
+}
+
+function getCookingMultiplier(kind: PlanBlock['kind'], fuel: HouseholdProfile['cookingFuel']): number {
+  if (kind !== 'cooking') return 1.0;
+  if (fuel === 'biomass') return 2.1;
+  return fuel === 'lpg' ? 1.35 : 1.0;
+}
+
 export function getVentilationRate(member: MemberProfile, intensity: PlanBlock['intensity']): number {
   if (member.ageGroup === 'child_0_5') {
     return VENTILATION_RATE_M3_H.child_0_5[intensity];
   }
-  const scale = member.ageGroup === 'child_6_12' ? 0.72 : member.ageGroup === 'senior' ? 0.85 : 1.0;
+  const scale = getAgeVentilationScale(member.ageGroup);
   return Math.round(VENTILATION_RATE_M3_H.adult[intensity] * scale * 100) / 100;
 }
 
@@ -95,7 +117,7 @@ export function buildBaselinePlanBlocks(
   _household: HouseholdProfile
 ): PlanBlock[] {
   const commuteHour = member.commuteStartHour ?? 8;
-  const commuteDuration = member.commuteKm > 10 ? 2 : member.commuteKm > 0 ? 1 : 0;
+  const commuteDuration = getCommuteDurationHours(member.commuteKm);
   const blocks: PlanBlock[] = [];
 
   if (commuteDuration > 0) {
@@ -105,7 +127,7 @@ export function buildBaselinePlanBlocks(
       label: `Daily commute (${member.commuteMode.replace('_', ' ')})`,
       startHour: commuteHour,
       durationHours: commuteDuration,
-      intensity: member.commuteMode === 'cycle' ? 'brisk' : member.commuteMode === 'walk' ? 'light' : 'rest',
+      intensity: getCommuteIntensity(member.commuteMode),
       outdoor: true,
     });
   }
@@ -179,7 +201,7 @@ export function buildPlanBlocksForMember(
   const outlook = buildOutlookFromSnapshot(snapshot);
   const cleanHour = outlook?.bestWindow.hour ?? 14;
   const commuteHour = member.commuteStartHour ?? 8;
-  const commuteDuration = member.commuteKm > 10 ? 2 : member.commuteKm > 0 ? 1 : 0;
+  const commuteDuration = getCommuteDurationHours(member.commuteKm);
 
   const blocks: PlanBlock[] = [];
   if (commuteDuration > 0) {
@@ -189,7 +211,7 @@ export function buildPlanBlocksForMember(
       label: `Commute (${member.commuteMode.replace('_', '-')})`,
       startHour: commuteHour,
       durationHours: commuteDuration,
-      intensity: member.commuteMode === 'cycle' ? 'brisk' : member.commuteMode === 'walk' ? 'light' : 'rest',
+      intensity: getCommuteIntensity(member.commuteMode),
       outdoor: true,
     });
   }
@@ -261,6 +283,107 @@ function getHourlyPointForClockHour(snapshot: AirSnapshot, hour: number) {
   return byHour ?? snapshot.hourly[hour] ?? snapshot.current;
 }
 
+function computeActiveBlockHour(params: {
+  activeBlock: PlanBlock;
+  cOut: number;
+  windowsOpen: boolean;
+  purifierOn: boolean;
+  maskType: MaskType;
+  commuteMode: CommuteMode;
+  inVehicleFactor: number;
+  member: MemberProfile;
+  household: HouseholdProfile;
+}) {
+  const { activeBlock, cOut, windowsOpen, purifierOn, maskType, commuteMode, inVehicleFactor, member, household } = params;
+  if (activeBlock.kind === 'commute') {
+    const ve = getVentilationRate(member, getCommuteIntensity(commuteMode));
+    const cHere = Math.round(cOut * inVehicleFactor * 10) / 10;
+    const hourDose = computeTimeBlockDose({ cHere, ve, hours: 1, maskType });
+    return { cHere, hourDose, location: `Commute (${commuteMode})`, isOutdoor: true };
+  }
+  if (activeBlock.outdoor) {
+    const ve = getVentilationRate(member, activeBlock.intensity);
+    const hourDose = computeTimeBlockDose({ cHere: cOut, ve, hours: 1, maskType });
+    return { cHere: cOut, hourDose, location: activeBlock.label, isOutdoor: true };
+  }
+  const cookingMultiplier = getCookingMultiplier(activeBlock.kind, household.cookingFuel);
+  const cHere =
+    Math.round(
+      computeIndoorConcentration({
+        cOut,
+        windowsOpen,
+        purifierOn,
+        cadrM3h: household.purifierCadrM3h,
+        roomVolumeM3: household.roomVolumeM3,
+      }) *
+        cookingMultiplier *
+        10
+    ) / 10;
+  const ve = getVentilationRate(member, activeBlock.intensity);
+  const hourDose = computeTimeBlockDose({ cHere, ve, hours: 1 });
+  return { cHere, hourDose, location: activeBlock.label, isOutdoor: false };
+}
+
+function computeSingleHourExposure(params: {
+  h: number;
+  snapshot: AirSnapshot;
+  blocks: PlanBlock[];
+  windowBlock: PlanBlock | undefined;
+  windowsClosedOnPeak: boolean | undefined;
+  workFromHome: boolean;
+  purifierOn: boolean;
+  maskType: MaskType;
+  commuteMode: CommuteMode;
+  inVehicleFactor: number;
+  member: MemberProfile;
+  household: HouseholdProfile;
+}) {
+  const { h, snapshot, blocks, windowBlock, member, household } = params;
+  const pt = getHourlyPointForClockHour(snapshot, h);
+  const cOut = pt.pm25;
+
+  const activeBlock = blocks.find(
+    (b) => b.kind !== 'windows' && h >= b.startHour && h < b.startHour + b.durationHours
+  );
+  const inWindowRange =
+    Boolean(windowBlock) && h >= windowBlock!.startHour && h < windowBlock!.startHour + windowBlock!.durationHours;
+  const windowsOpen = inWindowRange && !(params.windowsClosedOnPeak && cOut > 55);
+
+  if (activeBlock && !(params.workFromHome && activeBlock.kind === 'commute')) {
+    return {
+      cOut,
+      ...computeActiveBlockHour({
+        activeBlock,
+        cOut,
+        windowsOpen,
+        purifierOn: params.purifierOn,
+        maskType: params.maskType,
+        commuteMode: params.commuteMode,
+        inVehicleFactor: params.inVehicleFactor,
+        member,
+        household,
+      }),
+    };
+  }
+
+  const cHere = computeIndoorConcentration({
+    cOut,
+    windowsOpen,
+    purifierOn: params.purifierOn,
+    cadrM3h: household.purifierCadrM3h,
+    roomVolumeM3: household.roomVolumeM3,
+  });
+  const isSleep = h < 6 || h >= 22;
+  const ve = getVentilationRate(member, isSleep ? 'rest' : 'light');
+  return {
+    cOut,
+    cHere,
+    hourDose: computeTimeBlockDose({ cHere, ve, hours: 1 }),
+    location: windowsOpen ? 'Home (ventilated)' : 'Home (indoors)',
+    isOutdoor: false,
+  };
+}
+
 export function computeDayExposure(params: {
   member: MemberProfile;
   household: HouseholdProfile;
@@ -299,78 +422,20 @@ export function computeDayExposure(params: {
   const windowBlock = blocks.find((b) => b.kind === 'windows');
 
   for (let h = 0; h < 24; h++) {
-    const pt = getHourlyPointForClockHour(snapshot, h);
-    const cOut = pt.pm25;
-
-    const activeBlock = blocks.find(
-      (b) => b.kind !== 'windows' && h >= b.startHour && h < b.startHour + b.durationHours
-    );
-
-    const windowsOpen =
-      windowBlock && h >= windowBlock.startHour && h < windowBlock.startHour + windowBlock.durationHours
-        ? !(params.windowsClosedOnPeak && cOut > 55)
-        : false;
-
-    let hourDose = 0;
-    let cHere = cOut;
-    let location = windowsOpen ? 'Home (ventilated)' : 'Home (indoors)';
-    let isOutdoor = false;
-
-    if (activeBlock && !(params.workFromHome && activeBlock.kind === 'commute')) {
-      if (activeBlock.kind === 'commute') {
-        const ve = getVentilationRate(
-          member,
-          commuteMode === 'cycle' ? 'brisk' : commuteMode === 'walk' ? 'light' : 'rest'
-        );
-        cHere = Math.round(cOut * inVehicleFactor * 10) / 10;
-        hourDose = computeTimeBlockDose({ cHere, ve, hours: 1, maskType: params.maskType });
-        location = `Commute (${commuteMode})`;
-        isOutdoor = true;
-      } else if (activeBlock.outdoor) {
-        const ve = getVentilationRate(member, activeBlock.intensity);
-        cHere = cOut;
-        hourDose = computeTimeBlockDose({ cHere: cOut, ve, hours: 1, maskType: params.maskType });
-        location = activeBlock.label;
-        isOutdoor = true;
-      } else {
-        const cookingMultiplier =
-          activeBlock.kind === 'cooking'
-            ? household.cookingFuel === 'biomass'
-              ? 2.1
-              : household.cookingFuel === 'lpg'
-                ? 1.35
-                : 1.0
-            : 1.0;
-
-        cHere =
-          Math.round(
-            computeIndoorConcentration({
-              cOut,
-              windowsOpen,
-              purifierOn: params.purifierOn,
-              cadrM3h: household.purifierCadrM3h,
-              roomVolumeM3: household.roomVolumeM3,
-            }) *
-              cookingMultiplier *
-              10
-          ) / 10;
-
-        const ve = getVentilationRate(member, activeBlock.intensity);
-        hourDose = computeTimeBlockDose({ cHere, ve, hours: 1 });
-        location = activeBlock.label;
-      }
-    } else {
-      cHere = computeIndoorConcentration({
-        cOut,
-        windowsOpen,
-        purifierOn: params.purifierOn,
-        cadrM3h: household.purifierCadrM3h,
-        roomVolumeM3: household.roomVolumeM3,
-      });
-      const isSleep = h < 6 || h >= 22;
-      const ve = getVentilationRate(member, isSleep ? 'rest' : 'light');
-      hourDose = computeTimeBlockDose({ cHere, ve, hours: 1 });
-    }
+    const { cOut, cHere, hourDose, location, isOutdoor } = computeSingleHourExposure({
+      h,
+      snapshot,
+      blocks,
+      windowBlock,
+      windowsClosedOnPeak: params.windowsClosedOnPeak,
+      workFromHome: params.workFromHome,
+      purifierOn: params.purifierOn,
+      maskType: params.maskType,
+      commuteMode,
+      inVehicleFactor,
+      member,
+      household,
+    });
 
     totalDoseUg += hourDose;
     if (isOutdoor) outdoorDoseUg += hourDose;

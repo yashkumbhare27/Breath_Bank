@@ -98,20 +98,22 @@ export function buildAllowanceWhy(
             ],
           },
         ]
-      : undefined,
-    baseParams: snapshot
+      : [],
+    ...(snapshot
       ? {
-          cOut,
-          ve,
-          hours: 8,
-          windowOpenHours: 2,
-          purifierOn: household.purifierStatus === 'have_one',
-          maskType: 'none',
-          roomVolumeM3: household.roomVolumeM3,
-          cadrM3h: household.purifierCadrM3h,
-          baselineDoseUg: Math.round(cOut * ve * 8 * 10) / 10,
+          baseParams: {
+            cOut,
+            ve,
+            hours: 8,
+            windowOpenHours: 2,
+            purifierOn: household.purifierStatus === 'have_one',
+            maskType: 'none' as const,
+            roomVolumeM3: household.roomVolumeM3,
+            cadrM3h: household.purifierCadrM3h,
+            baselineDoseUg: Math.round(cOut * ve * 8 * 10) / 10,
+          },
         }
-      : undefined,
+      : {}),
   };
 }
 
@@ -239,12 +241,12 @@ export function createQuickLogLedgerEntry(params: {
   const cOut = snapshot.current.pm25;
 
   let title = '';
-  let stamp: LedgerEntry['stamp'] = 'ROUTINE';
-  let type: LedgerEntry['type'] = 'used';
+  let stamp: LedgerEntry['stamp'];
+  let type: LedgerEntry['type'];
   let breathUg = 0;
   let emissionsKgCo2e = 0;
   let ve = getVentilationRate(member, 'light');
-  let baselineDoseUg = Math.round(cOut * ve * hours * 10) / 10;
+  let baselineDoseUg = 0;
   let working = '';
   let formula = 'dose_ug = C_here * mask_factor * VE * hours';
   let plainSentence = '';

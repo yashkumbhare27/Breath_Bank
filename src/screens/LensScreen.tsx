@@ -238,16 +238,20 @@ export const LensScreen: React.FC = () => {
               </div>
 
               <div className="relative h-52 rounded-xl overflow-hidden bg-[#0B1120] border border-[var(--bb-border)] flex items-center justify-center">
-                {uploadedPreviewUrl ? (
-                  <img src={uploadedPreviewUrl} alt="Uploaded local audit frame" className="w-full h-full object-contain" />
-                ) : !cameraError ? (
-                  <video ref={videoRef} autoPlay playsInline muted className="w-full h-full object-cover" />
-                ) : (
-                  <div className="p-4 text-center text-xs text-slate-300 space-y-2">
-                    <Camera className="w-7 h-7 mx-auto opacity-80" aria-hidden="true" />
-                    <p>Camera unavailable — upload a local photo or use manual audit controls below.</p>
-                  </div>
-                )}
+                {(() => {
+                  if (uploadedPreviewUrl) {
+                    return <img src={uploadedPreviewUrl} alt="Uploaded local audit frame" className="w-full h-full object-contain" />;
+                  }
+                  if (!cameraError) {
+                    return <video ref={videoRef} autoPlay playsInline muted className="w-full h-full object-cover" />;
+                  }
+                  return (
+                    <div className="p-4 text-center text-xs text-slate-300 space-y-2">
+                      <Camera className="w-7 h-7 mx-auto opacity-80" aria-hidden="true" />
+                      <p>Camera unavailable — upload a local photo or use manual audit controls below.</p>
+                    </div>
+                  );
+                })()}
               </div>
 
               <div className="flex items-center gap-2">

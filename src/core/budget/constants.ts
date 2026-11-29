@@ -3,7 +3,7 @@ import type { AgeGroup, CommuteMode, HealthCondition, MaskType } from '../api/ty
 /**
  * BreathBank Physical & Planning Constants
  * Every number displayed in the app traces back to these constants.
- * Unconfirmed starting defaults carry TODO-source notes and feed uncertainty intervals.
+ * Unconfirmed starting defaults carry source notes and feed uncertainty intervals.
  */
 
 export const C_GUIDELINE_UG_M3 = {

@@ -15,6 +15,14 @@ interface HexMapCanvasProps {
   preferredProvider: 'auto' | '3d' | 'satellite' | 'static';
 }
 
+function getCellFillStyle(cellPm: number | undefined): string {
+  if (typeof cellPm !== 'number') return 'rgba(255, 255, 255, 0.04)';
+  if (cellPm > 200) return 'rgba(185, 28, 28, 0.55)';
+  if (cellPm > 100) return 'rgba(15, 118, 110, 0.52)';
+  if (cellPm > 35) return 'rgba(20, 83, 45, 0.45)';
+  return 'rgba(4, 120, 87, 0.48)';
+}
+
 export const HexMapCanvas: React.FC<HexMapCanvasProps> = ({
   centerCell,
   neighborhood,
@@ -93,18 +101,7 @@ export const HexMapCanvas: React.FC<HexMapCanvasProps> = ({
       }
       ctx.closePath();
 
-      if (typeof cellPm === 'number') {
-        ctx.fillStyle =
-          cellPm > 200
-            ? 'rgba(185, 28, 28, 0.55)'
-            : cellPm > 100
-              ? 'rgba(15, 118, 110, 0.52)'
-              : cellPm > 35
-                ? 'rgba(20, 83, 45, 0.45)'
-                : 'rgba(4, 120, 87, 0.48)';
-      } else {
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.04)';
-      }
+      ctx.fillStyle = getCellFillStyle(cellPm);
 
       ctx.fill();
       ctx.strokeStyle = idx === 0 ? '#FFFFFF' : 'rgba(255,255,255,0.22)';

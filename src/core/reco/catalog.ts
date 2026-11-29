@@ -415,13 +415,14 @@ export function rankRecommendationsForMember(
       const savedUg = spec.estimateSavingUg(member, household, snapshot);
       const emissionsKg = spec.estimateEmissionsKg(member);
       const score = savedUg / EFFORT_WEIGHT[spec.effort];
+      const caution = spec.caution?.(member);
       return {
         spec,
         title: spec.title(snapshot),
         savedUg,
         emissionsKg,
         score,
-        caution: spec.caution?.(member),
+        ...(caution !== undefined ? { caution } : {}),
         plainWhy: spec.plainWhy(member, snapshot),
       };
     })

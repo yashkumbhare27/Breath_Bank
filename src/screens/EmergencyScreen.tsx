@@ -24,7 +24,8 @@ export const EmergencyScreen: React.FC = () => {
     household?.members.find((m) => m.id === selectedMemberId) ?? household?.members[0] ?? null;
 
   const nowDate = useMemo(() => new Date(nowClockMs), [nowClockMs]);
-  const storedEntries = dailyLedgers[formatLocalDateKey(nowDate)] ?? [];
+  const todayKey = formatLocalDateKey(nowDate);
+  const storedEntries = useMemo(() => dailyLedgers[todayKey] ?? [], [dailyLedgers, todayKey]);
 
   const summary = useMemo(() => {
     if (!household || !member) return null;

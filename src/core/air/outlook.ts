@@ -1,14 +1,13 @@
 import type { AirSnapshot, Outlook } from '../api/types';
 import { computeAqiFromPm25 } from './aqi';
 
-export function buildOutlookFromSnapshot(snapshot: AirSnapshot | null): Outlook | null {
-  if (!snapshot || !snapshot.hourly || snapshot.hourly.length === 0) return null;
+function fmtHour(h: number): string {
+  return `${String(Math.max(0, Math.min(23, h))).padStart(2, '0')}:00`;
+}
 
-  const day1 = snapshot.hourly.slice(0, 24);
-  if (day1.length === 0) return null;
-
-  let worst = day1[0];
-  let best = day1[0];
+function findBestAndWorstPoints(day1: AirSnapshot['hourly'], firstPoint: AirSnapshot['hourly'][number]) {
+  let worst = firstPoint;
+  let best = firstPoint;
   for (const pt of day1) {
     if (pt.pm25 > worst.pm25) worst = pt;
     if (pt.pm25 < best.pm25) best = pt;
@@ -19,8 +18,9 @@ export function buildOutlookFromSnapshot(snapshot: AirSnapshot | null): Outlook 
     const h = new Date(pt.t).getHours();
     return h >= 9 && h <= 19;
   });
-  if (daytime.length > 0) {
-    let bestDay = daytime[0];
+  const firstDaytime = daytime[0];
+  if (firstDaytime) {
+    let bestDay = firstDaytime;
     for (const pt of daytime) {
       if (pt.pm25 < bestDay.pm25) bestDay = pt;
     }
@@ -28,20 +28,17 @@ export function buildOutlookFromSnapshot(snapshot: AirSnapshot | null): Outlook 
       best = bestDay;
     }
   }
+  return { best, worst };
+}
 
-  const worstHour = new Date(worst.t).getHours();
-  const bestHour = new Date(best.t).getHours();
-  const fmtHour = (h: number) => `${String(Math.max(0, Math.min(23, h))).padStart(2, '0')}:00`;
-
-  // Detect true inversion/peak spans from actual hourly PM2.5 > 1.12x daily median (or low BLH < 350m)
+function detectInversionWindows(day1: AirSnapshot['hourly'], currentPm25: number) {
   const sortedPm = [...day1].map((p) => p.pm25).sort((a, b) => a - b);
-  const medianPm = sortedPm[Math.floor(sortedPm.length / 2)] ?? snapshot.current.pm25;
+  const medianPm = sortedPm[Math.floor(sortedPm.length / 2)] ?? currentPm25;
   const peakThreshold = Math.max(medianPm * 1.12, 35);
 
   const inversionWindows: { start: string; end: string }[] = [];
   let spanStart: number | null = null;
-  for (let i = 0; i < day1.length; i++) {
-    const pt = day1[i];
+  for (const pt of day1) {
     const h = new Date(pt.t).getHours();
     const isPeak = pt.pm25 >= peakThreshold || (pt.blh !== undefined && pt.blh < 320 && pt.pm25 > 20);
     if (isPeak && spanStart === null) {
@@ -54,6 +51,20 @@ export function buildOutlookFromSnapshot(snapshot: AirSnapshot | null): Outlook 
   if (spanStart !== null) {
     inversionWindows.push({ start: fmtHour(spanStart), end: '23:59' });
   }
+  return inversionWindows;
+}
+
+export function buildOutlookFromSnapshot(snapshot: AirSnapshot | null): Outlook | null {
+  if (!snapshot || !snapshot.hourly || snapshot.hourly.length === 0) return null;
+
+  const day1 = snapshot.hourly.slice(0, 24);
+  const firstPoint = day1[0];
+  if (!firstPoint) return null;
+
+  const { best, worst } = findBestAndWorstPoints(day1, firstPoint);
+  const worstHour = new Date(worst.t).getHours();
+  const bestHour = new Date(best.t).getHours();
+  const inversionWindows = detectInversionWindows(day1, snapshot.current.pm25);
 
   const { band, subLabel } = computeAqiFromPm25(snapshot.current.pm25);
   const bestWin = {

@@ -22,6 +22,35 @@ import { OnboardingScreen } from './screens/OnboardingScreen';
 
 const LensScreen = lazy(() => import('./screens/LensScreen').then((m) => ({ default: m.LensScreen })));
 
+function sendReminderNotification(tag: string, title: string, body: string, dayKey: string, lastNotifiedRef: React.MutableRefObject<string>) {
+  const unique = `${dayKey}-${tag}`;
+  if (lastNotifiedRef.current === unique) return;
+  lastNotifiedRef.current = unique;
+  if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
+    navigator.serviceWorker.ready
+      .then((reg) => reg.showNotification(title, { body, tag }))
+      .catch(() => new Notification(title, { body, tag }));
+  } else {
+    new Notification(title, { body, tag });
+  }
+}
+
+function renderActiveScreen(showEmergencyTakeover: boolean, activeTab: string) {
+  if (showEmergencyTakeover) return <EmergencyScreen />;
+  switch (activeTab) {
+    case 'today':
+      return <TodayScreen />;
+    case 'ledger':
+      return <LedgerScreen />;
+    case 'plan':
+      return <PlanScreen />;
+    case 'vault':
+      return <VaultScreen />;
+    default:
+      return <YouScreen />;
+  }
+}
+
 export default function App() {
   const hydrate = useAppStore((s) => s.hydrate);
   const fetchLiveAir = useAppStore((s) => s.fetchLiveAir);
@@ -79,30 +108,21 @@ export default function App() {
     const curHour = now.getHours();
     const dayKey = formatLocalDateKey(now);
 
-    const triggerNotice = (tag: string, title: string, body: string) => {
-      const unique = `${dayKey}-${tag}`;
-      if (lastNotifiedRef.current === unique) return;
-      lastNotifiedRef.current = unique;
-      if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
-        navigator.serviceWorker.ready
-          .then((reg) => reg.showNotification(title, { body, tag }))
-          .catch(() => new Notification(title, { body, tag }));
-      } else {
-        new Notification(title, { body, tag });
-      }
-    };
-
     if (curHour === outlook.bestWindow.hour) {
-      triggerNotice(
+      sendReminderNotification(
         'best',
         `Clean air window open in ${household.neighborhood}`,
-        `Best time for outdoor air or ventilating rooms (${outlook.bestWindow.start}–${outlook.bestWindow.end}, ~${outlook.bestWindow.pm25} ug/m3 PM2.5).`
+        `Best time for outdoor air or ventilating rooms (${outlook.bestWindow.start}–${outlook.bestWindow.end}, ~${outlook.bestWindow.pm25} ug/m3 PM2.5).`,
+        dayKey,
+        lastNotifiedRef
       );
     } else if (curHour === outlook.worstWindow.hour && outlook.worstWindow.pm25 > 35) {
-      triggerNotice(
+      sendReminderNotification(
         'worst',
         `Peak haze hour in ${household.neighborhood}`,
-        `PM2.5 is near today's high (~${outlook.worstWindow.pm25} ug/m3). Keep windows closed until air clears.`
+        `PM2.5 is near today's high (~${outlook.worstWindow.pm25} ug/m3). Keep windows closed until air clears.`,
+        dayKey,
+        lastNotifiedRef
       );
     }
   }, [settings.remindersEnabled, snapshot, household]);
@@ -153,19 +173,7 @@ export default function App() {
             exit={settings.reducedMotion ? { opacity: 0 } : { opacity: 0, y: -6 }}
             transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
           >
-            {showEmergencyTakeover ? (
-              <EmergencyScreen />
-            ) : activeTab === 'today' ? (
-              <TodayScreen />
-            ) : activeTab === 'ledger' ? (
-              <LedgerScreen />
-            ) : activeTab === 'plan' ? (
-              <PlanScreen />
-            ) : activeTab === 'vault' ? (
-              <VaultScreen />
-            ) : (
-              <YouScreen />
-            )}
+            {renderActiveScreen(showEmergencyTakeover, activeTab)}
           </motion.div>
         </AnimatePresence>
       </LaptopShell>

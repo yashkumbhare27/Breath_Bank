@@ -9,6 +9,16 @@ interface DayRibbonProps {
   onMoveBlock?: (blockId: string, newHour: number) => void;
 }
 
+function getHourBarColor(isClean: boolean, isPeak: boolean): string {
+  if (isClean) return 'var(--bb-saved)';
+  return isPeak ? 'var(--bb-over)' : 'var(--bb-accent)';
+}
+
+function getHourWindowLabel(isPeak: boolean, isClean: boolean): string {
+  if (isPeak) return 'Peak concentration window';
+  return isClean ? 'Cleanest forecast window' : 'Ambient';
+}
+
 export const DayRibbon: React.FC<DayRibbonProps> = ({
   hourly,
   blocks = [],
@@ -26,8 +36,8 @@ export const DayRibbon: React.FC<DayRibbonProps> = ({
     let best = list[0];
     let worst = list[0];
     for (const pt of list) {
-      if (pt.pm25 < best.pm25) best = pt;
-      if (pt.pm25 > worst.pm25) worst = pt;
+      if (best && pt.pm25 < best.pm25) best = pt;
+      if (worst && pt.pm25 > worst.pm25) worst = pt;
     }
     return {
       daySlice: list,
@@ -83,6 +93,7 @@ export const DayRibbon: React.FC<DayRibbonProps> = ({
             const pct = Math.max(12, Math.round((pt.pm25 / maxPm) * 100));
             const isClean = bestHour !== null && Math.abs(hr - bestHour) <= 1;
             const isPeak = worstHour !== null && hr === worstHour;
+            const barColor = getHourBarColor(isClean, isPeak);
             return (
               <div key={pt.t} className="flex flex-col items-center gap-1.5 h-full justify-end">
                 <span className="font-mono-num text-[10px] text-[var(--bb-muted)]">{Math.round(pt.pm25)}</span>
@@ -91,7 +102,7 @@ export const DayRibbon: React.FC<DayRibbonProps> = ({
                     className="w-full transition-all duration-300 rounded-xs"
                     style={{
                       height: `${pct}%`,
-                      backgroundColor: isClean ? 'var(--bb-saved)' : isPeak ? 'var(--bb-over)' : 'var(--bb-accent)',
+                      backgroundColor: barColor,
                     }}
                   />
                 </div>
@@ -144,7 +155,7 @@ export const DayRibbon: React.FC<DayRibbonProps> = ({
                     className="h-full"
                     style={{
                       width: `${pct}%`,
-                      backgroundColor: isPeak ? 'var(--bb-over)' : isClean ? 'var(--bb-saved)' : 'var(--bb-accent)',
+                      backgroundColor: getHourBarColor(isClean, isPeak),
                     }}
                   />
                 </div>
@@ -196,7 +207,7 @@ export const DayRibbon: React.FC<DayRibbonProps> = ({
                   ))
                 ) : (
                   <span className="text-xs text-[var(--bb-muted)]">
-                    {isPeak ? 'Peak concentration window' : isClean ? 'Cleanest forecast window' : 'Ambient'}
+                    {getHourWindowLabel(isPeak, isClean)}
                   </span>
                 )}
               </div>

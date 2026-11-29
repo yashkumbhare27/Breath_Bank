@@ -70,9 +70,11 @@ export const ReceiptRow: React.FC<ReceiptRowProps> = ({
         </button>
       </td>
       <td className="py-3 px-3 text-right font-mono-num text-xs text-[var(--bb-muted)] whitespace-nowrap">
-        {entry.emissionsKgCo2e > 0
-          ? `${isSaved ? '-' : ''}${entry.emissionsKgCo2e} kg`
-          : '—'}
+        {(() => {
+          if (entry.emissionsKgCo2e <= 0) return '—';
+          const prefix = isSaved ? '-' : '';
+          return `${prefix}${entry.emissionsKgCo2e} kg`;
+        })()}
       </td>
       <td
         className="py-3 px-3 text-right font-mono-num text-sm font-semibold whitespace-nowrap"

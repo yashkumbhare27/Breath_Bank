@@ -122,6 +122,26 @@ export const THEME_TOKENS: Record<ThemeId, ThemeTokens> = {
   },
 };
 
+function resolveEffectiveTone(
+  toneLock: 'auto' | ThemeTone,
+  band: Band,
+  usAqi: number
+): ThemeTone {
+  if (toneLock !== 'auto') return toneLock;
+  if (usAqi > 300 || band === 'severe') return 'severe';
+  return usAqi <= 100 ? 'cool' : 'warm';
+}
+
+function resolveEffectiveMode(
+  modeLock: 'auto' | ThemeMode,
+  darkModeOverride: boolean | null,
+  systemPrefersDark?: boolean
+): ThemeMode {
+  if (darkModeOverride !== null) return darkModeOverride ? 'night' : 'day';
+  if (modeLock !== 'auto') return modeLock;
+  return systemPrefersDark ? 'night' : 'day';
+}
+
 export function resolveThemeId(opts: {
   band: Band;
   usAqi: number;
@@ -130,40 +150,41 @@ export function resolveThemeId(opts: {
   darkModeOverride: boolean | null;
   systemPrefersDark?: boolean;
 }): ThemeId {
-  const effectiveTone: ThemeTone =
-    opts.toneLock !== 'auto'
-      ? opts.toneLock
-      : opts.usAqi > 300 || opts.band === 'severe'
-        ? 'severe'
-        : opts.usAqi <= 100
-          ? 'cool'
-          : 'warm';
+  const effectiveTone = resolveEffectiveTone(opts.toneLock, opts.band, opts.usAqi);
 
   if (effectiveTone === 'severe' && opts.modeLock !== 'day' && opts.darkModeOverride !== false) {
     return 'severe';
   }
 
-  const effectiveMode: ThemeMode =
-    opts.darkModeOverride !== null
-      ? opts.darkModeOverride
-        ? 'night'
-        : 'day'
-      : opts.modeLock !== 'auto'
-        ? opts.modeLock
-        : opts.systemPrefersDark
-          ? 'night'
-          : 'day';
+  const effectiveMode = resolveEffectiveMode(opts.modeLock, opts.darkModeOverride, opts.systemPrefersDark);
 
   if (effectiveTone === 'severe') {
     return effectiveMode === 'night' ? 'severe' : 'warm-day';
   }
-  return effectiveTone === 'cool'
-    ? effectiveMode === 'night'
-      ? 'cool-night'
-      : 'cool-day'
-    : effectiveMode === 'night'
-      ? 'warm-night'
-      : 'warm-day';
+  if (effectiveTone === 'cool') {
+    return effectiveMode === 'night' ? 'cool-night' : 'cool-day';
+  }
+  return effectiveMode === 'night' ? 'warm-night' : 'warm-day';
+}
+
+function getHighContrastPalette(isDark: boolean) {
+  return isDark
+    ? {
+        surface: '#000000',
+        receipt: '#0A0A0A',
+        ink: '#FFFFFF',
+        muted: '#E5E7EB',
+        bgFrom: '#000000',
+        bgTo: '#0A0A0A',
+      }
+    : {
+        surface: '#FFFFFF',
+        receipt: '#FFFFFF',
+        ink: '#000000',
+        muted: '#111827',
+        bgFrom: '#FFFFFF',
+        bgTo: '#F3F4F6',
+      };
 }
 
 export function applyThemeToDocument(
@@ -172,26 +193,20 @@ export function applyThemeToDocument(
 ) {
   if (typeof document === 'undefined') return;
   const root = document.documentElement;
+  const palette = opts.highContrast ? getHighContrastPalette(theme.isDark) : theme;
 
-  const surface = opts.highContrast ? (theme.isDark ? '#000000' : '#FFFFFF') : theme.surface;
-  const receipt = opts.highContrast ? (theme.isDark ? '#0A0A0A' : '#FFFFFF') : theme.receipt;
-  const ink = opts.highContrast ? (theme.isDark ? '#FFFFFF' : '#000000') : theme.ink;
-  const muted = opts.highContrast ? (theme.isDark ? '#E5E7EB' : '#111827') : theme.muted;
-  const bgFrom = opts.highContrast ? (theme.isDark ? '#000000' : '#FFFFFF') : theme.bgFrom;
-  const bgTo = opts.highContrast ? (theme.isDark ? '#0A0A0A' : '#F3F4F6') : theme.bgTo;
-
-  root.style.setProperty('--bb-bg-from', bgFrom);
-  root.style.setProperty('--bb-bg-to', bgTo);
-  root.style.setProperty('--bb-surface', surface);
-  root.style.setProperty('--bb-receipt', receipt);
-  root.style.setProperty('--bb-ink', ink);
-  root.style.setProperty('--bb-muted', muted);
+  root.style.setProperty('--bb-bg-from', palette.bgFrom);
+  root.style.setProperty('--bb-bg-to', palette.bgTo);
+  root.style.setProperty('--bb-surface', palette.surface);
+  root.style.setProperty('--bb-receipt', palette.receipt);
+  root.style.setProperty('--bb-ink', palette.ink);
+  root.style.setProperty('--bb-muted', palette.muted);
   root.style.setProperty('--bb-accent', theme.accent);
   root.style.setProperty('--bb-accent-ink', theme.accentInk);
   root.style.setProperty('--bb-saved', theme.saved);
   root.style.setProperty('--bb-over', theme.over);
-  root.style.setProperty('--bb-border', opts.highContrast ? ink : theme.border);
-  root.style.setProperty('--bb-glass', opts.highContrast ? surface : theme.glass);
+  root.style.setProperty('--bb-border', opts.highContrast ? palette.ink : theme.border);
+  root.style.setProperty('--bb-glass', opts.highContrast ? palette.surface : theme.glass);
   root.style.setProperty('--bb-text-size', `${Math.min(22, Math.max(16, opts.textSizePx))}px`);
 
   const weight = opts.pm25 > 200 ? 800 : 700;
@@ -202,5 +217,5 @@ export function applyThemeToDocument(
   root.classList.toggle('reduced-motion', opts.reducedMotion);
 
   const metaTheme = document.querySelector('meta[name="theme-color"]');
-  if (metaTheme) metaTheme.setAttribute('content', bgFrom);
+  if (metaTheme) metaTheme.setAttribute('content', palette.bgFrom);
 }

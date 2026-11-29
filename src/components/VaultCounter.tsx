@@ -22,12 +22,12 @@ export const VaultCounter: React.FC<{ summary: VaultSummary }> = ({ summary }) =
     );
   }
 
-  const label =
-    summary.mode === 'personal'
-      ? 'Personal stored clean-air savings'
-      : summary.mode === 'demo'
-        ? 'Demo neighborhood pooled savings'
-        : 'Neighborhood pooled clean air';
+  const modeLabels: Record<typeof summary.mode, string> = {
+    personal: 'Personal stored clean-air savings',
+    demo: 'Demo neighborhood pooled savings',
+    community: 'Neighborhood pooled clean air',
+  };
+  const label = modeLabels[summary.mode];
 
   return (
     <div className="panel-surface rounded-xl p-5 flex flex-col justify-between">

@@ -61,7 +61,7 @@ export class DirectOpenMeteoProvider implements AirProvider {
     if (clean.length < 2) return [];
 
     const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(clean)}&count=6&language=en&format=json`;
-    const res = await fetch(url, { signal });
+    const res = await fetch(url, signal ? { signal } : undefined);
     if (!res.ok) {
       throw new Error(`Location lookup failed (${res.status})`);
     }
@@ -75,8 +75,8 @@ export class DirectOpenMeteoProvider implements AirProvider {
         const label = [item.name, item.admin1, item.country].filter(Boolean).slice(0, 2).join(' · ');
         dedup.set(coarse.cell, {
           name: label || item.name,
-          country: item.country,
-          admin1: item.admin1,
+          ...(item.country !== undefined ? { country: item.country } : {}),
+          ...(item.admin1 !== undefined ? { admin1: item.admin1 } : {}),
           lat: coarse.coarseLat,
           lon: coarse.coarseLon,
           h3Cell: coarse.cell,
@@ -101,7 +101,7 @@ export class DirectOpenMeteoProvider implements AirProvider {
       `&hourly=wind_speed_10m,boundary_layer_height` +
       `&timezone=auto&forecast_days=2`;
 
-    const aqRes = await fetch(aqUrl, { signal });
+    const aqRes = await fetch(aqUrl, signal ? { signal } : undefined);
     if (!aqRes.ok) {
       throw new Error(`Open-Meteo Air Quality request failed (${aqRes.status})`);
     }
@@ -109,7 +109,7 @@ export class DirectOpenMeteoProvider implements AirProvider {
 
     let metData: OpenMeteoForecastResponse | null = null;
     try {
-      const metRes = await fetch(metUrl, { signal });
+      const metRes = await fetch(metUrl, signal ? { signal } : undefined);
       if (metRes.ok) {
         metData = (await metRes.json()) as OpenMeteoForecastResponse;
       }
@@ -147,12 +147,14 @@ export class DirectOpenMeteoProvider implements AirProvider {
         o3,
         co,
         usAqi,
-        wind: typeof wind === 'number' ? round1(wind) : undefined,
-        blh: typeof blh === 'number' ? Math.round(blh) : undefined,
+        ...(typeof wind === 'number' ? { wind: round1(wind) } : {}),
+        ...(typeof blh === 'number' ? { blh: Math.round(blh) } : {}),
       };
     });
 
-    const curPm25 = round1(aqData.current?.pm2_5, hourly[0].pm25);
+    const firstHour = hourly[0];
+    if (!firstHour) throw new Error('No hourly points after mapping');
+    const curPm25 = round1(aqData.current?.pm2_5, firstHour.pm25);
     const curAqiRaw = aqData.current?.us_aqi;
     const curUsAqi =
       typeof curAqiRaw === 'number' && !Number.isNaN(curAqiRaw)
@@ -160,7 +162,7 @@ export class DirectOpenMeteoProvider implements AirProvider {
         : computeAqiFromPm25(curPm25).usAqi;
 
     const nowHour = new Date().getHours();
-    const matchedHourPoint = hourly[Math.min(nowHour, hourly.length - 1)] ?? hourly[0];
+    const matchedHourPoint = hourly[Math.min(nowHour, hourly.length - 1)] ?? firstHour;
 
     const current: HourlyPoint = {
       t: aqData.current?.time ?? matchedHourPoint.t,
@@ -173,8 +175,8 @@ export class DirectOpenMeteoProvider implements AirProvider {
           ? Math.round((aqData.current.carbon_monoxide / 1000) * 100) / 100
           : matchedHourPoint.co,
       usAqi: curUsAqi,
-      wind: matchedHourPoint.wind,
-      blh: matchedHourPoint.blh,
+      ...(matchedHourPoint.wind !== undefined ? { wind: matchedHourPoint.wind } : {}),
+      ...(matchedHourPoint.blh !== undefined ? { blh: matchedHourPoint.blh } : {}),
     };
 
     return {
@@ -182,7 +184,7 @@ export class DirectOpenMeteoProvider implements AirProvider {
       fetchedAt: new Date().toISOString(),
       source: 'live',
       providerLabel: 'Open-Meteo',
-      timezone: aqData.timezone,
+      ...(aqData.timezone !== undefined ? { timezone: aqData.timezone } : {}),
       current,
       hourly,
     };
@@ -200,7 +202,7 @@ export class LiveApiAirProvider implements AirProvider {
 
   async searchLocations(query: string, signal?: AbortSignal): Promise<GeoLocationResult[]> {
     try {
-      const res = await fetch(`${this.baseUrl}/geo/search?q=${encodeURIComponent(query)}`, { signal });
+      const res = await fetch(`${this.baseUrl}/geo/search?q=${encodeURIComponent(query)}`, signal ? { signal } : undefined);
       if (res.ok) {
         const list = (await res.json()) as GeoLocationResult[];
         if (Array.isArray(list) && list.length > 0) return list;
@@ -216,7 +218,7 @@ export class LiveApiAirProvider implements AirProvider {
     try {
       const res = await fetch(
         `${this.baseUrl}/air?lat=${coarse.coarseLat}&lon=${coarse.coarseLon}`,
-        { signal }
+        signal ? { signal } : undefined
       );
       if (res.ok) {
         const snap = (await res.json()) as AirSnapshot;

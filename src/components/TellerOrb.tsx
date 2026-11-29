@@ -192,7 +192,8 @@ export const TellerSheet: React.FC = () => {
       onend: () => void;
       start: () => void;
     };
-    rec.lang = settings.language === 'hi' ? 'hi-IN' : settings.language === 'mr' ? 'mr-IN' : 'en-IN';
+    const speechLangMap = { hi: 'hi-IN', mr: 'mr-IN', en: 'en-IN' } as const;
+    rec.lang = speechLangMap[settings.language];
     rec.interimResults = false;
     setListening(true);
     rec.onresult = (ev) => {
@@ -210,7 +211,8 @@ export const TellerSheet: React.FC = () => {
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
     window.speechSynthesis.cancel();
     const utt = new SpeechSynthesisUtterance(text);
-    utt.lang = settings.language === 'hi' ? 'hi-IN' : settings.language === 'mr' ? 'mr-IN' : 'en-IN';
+    const speechLangMap = { hi: 'hi-IN', mr: 'mr-IN', en: 'en-IN' } as const;
+    utt.lang = speechLangMap[settings.language];
     window.speechSynthesis.speak(utt);
   };
 

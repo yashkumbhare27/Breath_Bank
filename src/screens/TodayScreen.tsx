@@ -43,7 +43,7 @@ export const TodayScreen: React.FC = () => {
 
   const nowDate = useMemo(() => new Date(nowClockMs), [nowClockMs]);
   const todayKey = formatLocalDateKey(nowDate);
-  const storedEntries = dailyLedgers[todayKey] ?? [];
+  const storedEntries = useMemo(() => dailyLedgers[todayKey] ?? [], [dailyLedgers, todayKey]);
 
   const summary = useMemo(() => {
     if (!household || !member) return null;

@@ -29,6 +29,11 @@ interface LaptopShellProps {
   children: React.ReactNode;
 }
 
+function getPrivacyLabel(settings: { earthViewEnabled: boolean; cloudAiConsent: boolean; offlineSimulated: boolean }, copy: { privacyReduced: string; privacyCloud: string; privacyOnDevice: string }): string {
+  if (settings.earthViewEnabled) return copy.privacyReduced;
+  return settings.cloudAiConsent && !settings.offlineSimulated ? copy.privacyCloud : copy.privacyOnDevice;
+}
+
 export const LaptopShell: React.FC<LaptopShellProps> = ({ children }) => {
   const activeTab = useAppStore((s) => s.activeTab);
   const setActiveTab = useAppStore((s) => s.setActiveTab);
@@ -79,11 +84,7 @@ export const LaptopShell: React.FC<LaptopShellProps> = ({ children }) => {
 
   const activeNavLabel = navItems.find((n) => n.id === activeTab)?.label ?? copy.navToday;
 
-  const privacyLabel = settings.earthViewEnabled
-    ? copy.privacyReduced
-    : settings.cloudAiConsent && !settings.offlineSimulated
-      ? copy.privacyCloud
-      : copy.privacyOnDevice;
+  const privacyLabel = getPrivacyLabel(settings, copy);
 
   const members = household?.members ?? [];
 

@@ -10,11 +10,12 @@ export const PrivacyChip: React.FC = () => {
   const copy = TRANSLATIONS[settings.language];
 
   const isReduced = settings.earthViewEnabled;
-  const label = isReduced
-    ? copy.privacyReduced
-    : settings.cloudAiConsent && !settings.offlineSimulated
-      ? copy.privacyCloud
-      : copy.privacyOnDevice;
+  let label = copy.privacyOnDevice;
+  if (isReduced) {
+    label = copy.privacyReduced;
+  } else if (settings.cloudAiConsent && !settings.offlineSimulated) {
+    label = copy.privacyCloud;
+  }
 
   return (
     <button

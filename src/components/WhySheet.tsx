@@ -16,11 +16,12 @@ export const WhySheet: React.FC<WhySheetProps> = ({ payload, onClose }) => {
   const [maskType, setMaskType] = useState<MaskType>(payload?.baseParams?.maskType ?? 'none');
 
   useEffect(() => {
-    if (!payload?.baseParams) return;
-    setWindowHours(payload.baseParams.windowOpenHours);
-    setPurifierOn(payload.baseParams.purifierOn);
-    setMaskType(payload.baseParams.maskType);
-  }, [payload?.id]);
+    const bp = payload?.baseParams;
+    if (!bp) return;
+    setWindowHours(bp.windowOpenHours);
+    setPurifierOn(bp.purifierOn);
+    setMaskType(bp.maskType);
+  }, [payload?.id, payload?.baseParams]);
 
   const liveComputed = useMemo(() => {
     if (!payload?.baseParams) return null;
@@ -162,14 +163,15 @@ export const WhySheet: React.FC<WhySheetProps> = ({ payload, onClose }) => {
                     </span>
                   </div>
 
-                  <label className="block text-xs text-[var(--bb-ink)]">
+                  <div className="block text-xs text-[var(--bb-ink)]">
                     <div className="flex justify-between mb-1">
-                      <span>Windows open ({windowHours}h)</span>
+                      <label htmlFor="why-window-hours">Windows open ({windowHours}h)</label>
                       <span className="font-mono-num text-[var(--bb-muted)]">
                         {liveComputed.cOpen} open vs {liveComputed.cClosed} shut (ug/m3)
                       </span>
                     </div>
                     <input
+                      id="why-window-hours"
                       type="range"
                       min={0}
                       max={8}
@@ -178,7 +180,7 @@ export const WhySheet: React.FC<WhySheetProps> = ({ payload, onClose }) => {
                       onChange={(e) => setWindowHours(Number(e.target.value))}
                       className="w-full accent-[var(--bb-accent)] min-h-[32px]"
                     />
-                  </label>
+                  </div>
 
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs text-[var(--bb-ink)]">Air purifier running</span>

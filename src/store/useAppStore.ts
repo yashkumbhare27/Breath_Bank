@@ -105,7 +105,7 @@ function persistSlice(state: AppState) {
     privacyLog: state.privacyLog,
     chatHistory: state.chatHistory,
     pledges: state.pledges,
-    scenario: state.demoMode ? state.scenario : undefined,
+    ...(state.demoMode && state.scenario !== undefined ? { scenario: state.scenario } : {}),
   };
   void idbSet(STATE_KEY, slice, mode);
 }
@@ -194,15 +194,51 @@ export interface AppState {
   deleteEverything: () => Promise<void>;
 }
 
+function resolveOfflineAirState(cached: AirSnapshot | null) {
+  if (cached) {
+    return {
+      snapshot: { ...cached, source: 'cache' as const, providerLabel: 'Cached offline snapshot' },
+      airStatus: 'offline-cache' as const,
+      airError: null,
+    };
+  }
+  return {
+    snapshot: null,
+    airStatus: 'offline-empty' as const,
+    airError: 'You are offline and have no cached air snapshot for this location yet.',
+  };
+}
+
+function resolveAirErrorState(cached: AirSnapshot | null, err: unknown) {
+  const message = err instanceof Error ? err.message : undefined;
+  if (cached) {
+    return {
+      snapshot: { ...cached, source: 'cache' as const, providerLabel: 'Cached fallback snapshot' },
+      airStatus: 'offline-cache' as const,
+      airError: message ?? 'Network error; showing cached data.',
+    };
+  }
+  return {
+    snapshot: null,
+    airStatus: 'error' as const,
+    airError: message ?? 'Unable to fetch live air quality data.',
+  };
+}
+
+function resolvePlanBlocks(
+  savedBlocks: PlanBlock[] | undefined,
+  firstMember: MemberProfile | null,
+  household: HouseholdProfile | null
+): PlanBlock[] {
+  if (savedBlocks && savedBlocks.length > 0) return savedBlocks;
+  if (firstMember && household) return buildPlanBlocksForMember(firstMember, household, null);
+  return DEFAULT_PLAN_BLOCKS;
+}
+
 function loadFromSaved(saved: Partial<PersistedSlice> | undefined, demoMode: boolean) {
   const household = saved?.household ?? null;
   const firstMember = household?.members[0] ?? null;
-  const planBlocks =
-    saved?.planBlocks && saved.planBlocks.length > 0
-      ? saved.planBlocks
-      : firstMember && household
-        ? buildPlanBlocksForMember(firstMember, household, null)
-        : DEFAULT_PLAN_BLOCKS;
+  const planBlocks = resolvePlanBlocks(saved?.planBlocks, firstMember, household);
 
   return {
     household,
@@ -349,19 +385,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     }
 
     if (isOffline) {
-      if (cached) {
-        set({
-          snapshot: { ...cached, source: 'cache', providerLabel: 'Cached offline snapshot' },
-          airStatus: 'offline-cache',
-          airError: null,
-        });
-      } else {
-        set({
-          snapshot: null,
-          airStatus: 'offline-empty',
-          airError: 'You are offline and have no cached air snapshot for this location yet.',
-        });
-      }
+      set(resolveOfflineAirState(cached));
       return;
     }
 
@@ -393,19 +417,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         return next;
       });
     } catch (err) {
-      if (cached) {
-        set({
-          snapshot: { ...cached, source: 'cache', providerLabel: 'Cached fallback snapshot' },
-          airStatus: 'offline-cache',
-          airError: err instanceof Error ? err.message : 'Network error; showing cached data.',
-        });
-      } else {
-        set({
-          snapshot: null,
-          airStatus: 'error',
-          airError: err instanceof Error ? err.message : 'Unable to fetch live air quality data.',
-        });
-      }
+      set(resolveAirErrorState(cached, err));
     }
   },
 
@@ -484,7 +496,8 @@ export const useAppStore = create<AppState>((set, get) => ({
     if (members.length === 0) return;
     const idx = members.findIndex((m) => m.id === get().selectedMemberId);
     const nextIdx = (idx + dir + members.length) % members.length;
-    get().setSelectedMemberId(members[nextIdx].id);
+    const nextMember = members[nextIdx];
+    if (nextMember) get().setSelectedMemberId(nextMember.id);
   },
 
   acceptRecommendation: (reco) => {
@@ -854,11 +867,11 @@ export const useAppStore = create<AppState>((set, get) => ({
       airStatus: 'ready',
       airError: null,
       household: hh,
-      selectedMemberId: hh.members[0].id,
+      selectedMemberId: hh.members[0]?.id ?? '',
       dailyLedgers: {},
       dismissedRecoIds: [],
       pinnedEntryIds: [],
-      planBlocks: buildPlanBlocksForMember(hh.members[0], hh, snap),
+      planBlocks: hh.members[0] ? buildPlanBlocksForMember(hh.members[0], hh, snap) : [],
       planPurifierOn: true,
       planMaskType: 'none',
       planWorkFromHome: false,

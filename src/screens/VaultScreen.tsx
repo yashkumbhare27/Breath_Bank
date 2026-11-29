@@ -7,6 +7,136 @@ import { computeTotalSavedFromLedger } from '../core/budget/ledgerMath';
 import { HexMapCanvas } from '../components/HexMapCanvas';
 import { SeasonTrack, VaultCounter } from '../components/VaultCounter';
 
+function VaultEmptyState({ onStartSetup }: { onStartSetup: () => void }) {
+  return (
+    <section aria-label="Vault empty state" className="panel-surface rounded-xl p-8 text-center space-y-4">
+      <UserPlus className="w-8 h-8 mx-auto text-[var(--bb-accent)]" aria-hidden="true" />
+      <h1 className="font-display text-xl font-bold text-[var(--bb-ink)]">
+        Set up your location to open your Clean-Air Vault
+      </h1>
+      <p className="text-sm text-[var(--bb-muted)] max-w-md mx-auto">
+        Add your neighborhood and family members to track personal clean-air savings or join a neighborhood vault.
+      </p>
+      <button
+        type="button"
+        onClick={onStartSetup}
+        className="min-h-[40px] px-5 rounded-lg font-semibold text-xs"
+        style={{ backgroundColor: 'var(--bb-accent)', color: 'var(--bb-accent-ink)' }}
+      >
+        Start household setup
+      </button>
+    </section>
+  );
+}
+
+function buildNoticeDraftPayload(params: {
+  kind: 'society_notice' | 'ward_complaint';
+  neighborhood: string;
+  h3Cell: string;
+  societyLabel: string;
+  reportCat: SwarmCell['category'];
+  pmLine: string;
+  seasonSavedUg: number;
+}) {
+  const todayLabel = new Date().toLocaleDateString();
+  if (params.kind === 'ward_complaint') {
+    return {
+      kind: 'ward_complaint' as const,
+      title: `Local ${params.reportCat} smoke report (${params.neighborhood})`,
+      recipient: `${params.neighborhood} Local Municipal Ward Office`,
+      body: `Date: ${todayLabel}\nTo the Municipal Ward Environment Officer (${params.neighborhood}),\n\nResidents in coarse area ${params.h3Cell} (${params.neighborhood}) observed local ${params.reportCat} smoke during ${params.pmLine}. Please inspect nearby burning or exhaust sources.\n\nPrepared locally in BreathBank (coarse cell only, no photo uploaded).`,
+    };
+  }
+  return {
+    kind: 'society_notice' as const,
+    title: `${params.societyLabel} clean-air action note`,
+    recipient: params.societyLabel,
+    body: `Date: ${todayLabel}\nDear ${params.societyLabel} Members,\n\nWe are tracking our clean-air savings (${params.seasonSavedUg} ug recorded so far) in ${params.neighborhood}. Please keep engine idling off near gates and avoid outdoor burning.\n\nWarm regards,\n${params.neighborhood} Household Member`,
+  };
+}
+
+interface SocietyLeaderboardCardProps {
+  hasCommunityBackend: boolean;
+  joinedSociety: string;
+  leaderboard: LeaderboardEntry[];
+  societyCode: string;
+  onSocietyCodeChange: (val: string) => void;
+  onJoinSociety: (e: React.FormEvent) => void;
+}
+
+const SocietyLeaderboardCard: React.FC<SocietyLeaderboardCardProps> = ({
+  hasCommunityBackend,
+  joinedSociety,
+  leaderboard,
+  societyCode,
+  onSocietyCodeChange,
+  onJoinSociety,
+}) => {
+  if (!hasCommunityBackend) {
+    return (
+      <div className="panel-surface rounded-xl p-5 space-y-2">
+        <h2 className="font-display text-sm font-bold text-[var(--bb-ink)] flex items-center gap-2">
+          <Award className="w-4 h-4 text-[var(--bb-accent)]" aria-hidden="true" />
+          <span>Community Vault Locked (Personal Mode)</span>
+        </h2>
+        <p className="text-xs text-[var(--bb-muted)] leading-relaxed">
+          Neighborhood leaderboards and pooled H3 cell totals only appear when connected to a community server (
+          <code className="font-mono-num">VITE_API_BASE_URL</code>) with enough participating households.
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="panel-surface rounded-xl p-5 space-y-3">
+      <div className="flex items-center justify-between">
+        <h2 className="font-display text-sm font-bold text-[var(--bb-ink)] flex items-center gap-2">
+          <Award className="w-4 h-4 text-[var(--bb-accent)]" aria-hidden="true" />
+          <span>Society Ranking {joinedSociety ? `(${joinedSociety})` : ''}</span>
+        </h2>
+        <span className="text-xs text-[var(--bb-muted)]">Coarse societies</span>
+      </div>
+
+      {leaderboard.length === 0 ? (
+        <p className="text-xs text-[var(--bb-muted)] py-3">
+          No qualifying community societies yet (requires minimum anonymized threshold).
+        </p>
+      ) : (
+        <table className="w-full text-xs border-collapse">
+          <tbody className="divide-y divide-[var(--bb-border)]">
+            {leaderboard.map((row) => (
+              <tr key={row.rank}>
+                <td className="py-2 font-mono-num text-[var(--bb-muted)] w-8">#{row.rank}</td>
+                <td className="py-2 font-medium text-[var(--bb-ink)]">{row.society}</td>
+                <td className="py-2 text-right font-mono-num font-bold text-[var(--bb-saved)]">
+                  {row.savedUg.toLocaleString()} ug
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+
+      <form onSubmit={onJoinSociety} className="flex gap-2 pt-2 border-t border-[var(--bb-border)]">
+        <input
+          type="text"
+          value={societyCode}
+          onChange={(e) => onSocietyCodeChange(e.target.value)}
+          placeholder="Enter society invite code"
+          aria-label="Society invite code"
+          className="flex-1 min-h-[38px] px-3 rounded-lg bg-[var(--bb-receipt)] border border-[var(--bb-border)] text-xs text-[var(--bb-ink)]"
+        />
+        <button
+          type="submit"
+          className="min-h-[38px] px-4 rounded-lg border border-[var(--bb-border)] bg-[var(--bb-surface)] text-xs font-semibold text-[var(--bb-ink)]"
+        >
+          Join
+        </button>
+      </form>
+    </div>
+  );
+};
+
 export const VaultScreen: React.FC = () => {
   const demoMode = useAppStore((s) => s.demoMode);
   const household = useAppStore((s) => s.household);
@@ -134,25 +264,7 @@ export const VaultScreen: React.FC = () => {
   }, [household, hasCommunityBackend, demoMode, recordPrivacyLog]);
 
   if (!household) {
-    return (
-      <section aria-label="Vault empty state" className="panel-surface rounded-xl p-8 text-center space-y-4">
-        <UserPlus className="w-8 h-8 mx-auto text-[var(--bb-accent)]" aria-hidden="true" />
-        <h1 className="font-display text-xl font-bold text-[var(--bb-ink)]">
-          Set up your location to open your Clean-Air Vault
-        </h1>
-        <p className="text-sm text-[var(--bb-muted)] max-w-md mx-auto">
-          Add your neighborhood and family members to track personal clean-air savings or join a neighborhood vault.
-        </p>
-        <button
-          type="button"
-          onClick={() => setOnboardingOpen(true)}
-          className="min-h-[40px] px-5 rounded-lg font-semibold text-xs"
-          style={{ backgroundColor: 'var(--bb-accent)', color: 'var(--bb-accent-ink)' }}
-        >
-          Start household setup
-        </button>
-      </section>
-    );
+    return <VaultEmptyState onStartSetup={() => setOnboardingOpen(true)} />;
   }
 
   const handleJoinSociety = async (e: React.FormEvent) => {
@@ -204,27 +316,22 @@ export const VaultScreen: React.FC = () => {
   };
 
   const handleDraftNotice = (kind: 'society_notice' | 'ward_complaint') => {
-    const todayLabel = new Date().toLocaleDateString();
     const societyLabel = joinedSociety || household.societyName || 'Neighborhood Association';
     const pmLine = snapshot
       ? `ambient PM2.5 of ${snapshot.current.pm25} ug/m3`
       : 'local hazy conditions';
 
-    addOutboxDraft({
-      kind,
-      title:
-        kind === 'ward_complaint'
-          ? `Local ${reportCat} smoke report (${household.neighborhood})`
-          : `${societyLabel} clean-air action note`,
-      recipient:
-        kind === 'ward_complaint'
-          ? `${household.neighborhood} Local Municipal Ward Office`
-          : societyLabel,
-      body:
-        kind === 'ward_complaint'
-          ? `Date: ${todayLabel}\nTo the Municipal Ward Environment Officer (${household.neighborhood}),\n\nResidents in coarse area ${household.h3Cell} (${household.neighborhood}) observed local ${reportCat} smoke during ${pmLine}. Please inspect nearby burning or exhaust sources.\n\nPrepared locally in BreathBank (coarse cell only, no photo uploaded).`
-          : `Date: ${todayLabel}\nDear ${societyLabel} Members,\n\nWe are tracking our clean-air savings (${personalTotals.seasonSavedUg} ug recorded so far) in ${household.neighborhood}. Please keep engine idling off near gates and avoid outdoor burning.\n\nWarm regards,\n${household.neighborhood} Household Member`,
-    });
+    addOutboxDraft(
+      buildNoticeDraftPayload({
+        kind,
+        neighborhood: household.neighborhood,
+        h3Cell: household.h3Cell,
+        societyLabel,
+        reportCat,
+        pmLine,
+        seasonSavedUg: personalTotals.seasonSavedUg,
+      })
+    );
     setOutboxOpen(true);
   };
 
@@ -279,13 +386,12 @@ export const VaultScreen: React.FC = () => {
       {/* Top Row: Counter + Season/Personal Card */}
       <div className="grid grid-cols-12 gap-6 items-stretch">
         <div className="col-span-5 flex flex-col">
-          {loadingCommunity ? (
+          {loadingCommunity && (
             <div className="panel-surface rounded-xl p-5 text-xs text-[var(--bb-muted)]">
               Loading community totals…
             </div>
-          ) : activeSummary ? (
-            <VaultCounter summary={activeSummary} />
-          ) : null}
+          )}
+          {!loadingCommunity && activeSummary && <VaultCounter summary={activeSummary} />}
         </div>
 
         <div className="col-span-7 flex flex-col">
@@ -424,64 +530,14 @@ export const VaultScreen: React.FC = () => {
         </div>
 
         <div className="col-span-5 space-y-5">
-          {hasCommunityBackend ? (
-            <div className="panel-surface rounded-xl p-5 space-y-3">
-              <div className="flex items-center justify-between">
-                <h2 className="font-display text-sm font-bold text-[var(--bb-ink)] flex items-center gap-2">
-                  <Award className="w-4 h-4 text-[var(--bb-accent)]" aria-hidden="true" />
-                  <span>Society Ranking {joinedSociety ? `(${joinedSociety})` : ''}</span>
-                </h2>
-                <span className="text-xs text-[var(--bb-muted)]">Coarse societies</span>
-              </div>
-
-              {leaderboard.length === 0 ? (
-                <p className="text-xs text-[var(--bb-muted)] py-3">
-                  No qualifying community societies yet (requires minimum anonymized threshold).
-                </p>
-              ) : (
-                <table className="w-full text-xs border-collapse">
-                  <tbody className="divide-y divide-[var(--bb-border)]">
-                    {leaderboard.map((row) => (
-                      <tr key={row.rank}>
-                        <td className="py-2 font-mono-num text-[var(--bb-muted)] w-8">#{row.rank}</td>
-                        <td className="py-2 font-medium text-[var(--bb-ink)]">{row.society}</td>
-                        <td className="py-2 text-right font-mono-num font-bold text-[var(--bb-saved)]">
-                          {row.savedUg.toLocaleString()} ug
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
-
-              <form onSubmit={handleJoinSociety} className="flex gap-2 pt-2 border-t border-[var(--bb-border)]">
-                <input
-                  type="text"
-                  value={societyCode}
-                  onChange={(e) => setSocietyCode(e.target.value)}
-                  placeholder="Enter society invite code"
-                  aria-label="Society invite code"
-                  className="flex-1 min-h-[38px] px-3 rounded-lg bg-[var(--bb-receipt)] border border-[var(--bb-border)] text-xs text-[var(--bb-ink)]"
-                />
-                <button
-                  type="submit"
-                  className="min-h-[38px] px-4 rounded-lg border border-[var(--bb-border)] bg-[var(--bb-surface)] text-xs font-semibold text-[var(--bb-ink)]"
-                >
-                  Join
-                </button>
-              </form>
-            </div>
-          ) : (
-            <div className="panel-surface rounded-xl p-5 space-y-2">
-              <h2 className="font-display text-sm font-bold text-[var(--bb-ink)] flex items-center gap-2">
-                <Award className="w-4 h-4 text-[var(--bb-accent)]" aria-hidden="true" />
-                <span>Community Vault Locked (Personal Mode)</span>
-              </h2>
-              <p className="text-xs text-[var(--bb-muted)] leading-relaxed">
-                Neighborhood leaderboards and pooled H3 cell totals only appear when connected to a community server (<code className="font-mono-num">VITE_API_BASE_URL</code>) with enough participating households.
-              </p>
-            </div>
-          )}
+          <SocietyLeaderboardCard
+            hasCommunityBackend={hasCommunityBackend}
+            joinedSociety={joinedSociety}
+            leaderboard={leaderboard}
+            societyCode={societyCode}
+            onSocietyCodeChange={setSocietyCode}
+            onJoinSociety={handleJoinSociety}
+          />
 
           {/* Clean-Air Pledges */}
           <div className="panel-surface rounded-xl p-5 space-y-3">

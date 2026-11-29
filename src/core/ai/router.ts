@@ -41,19 +41,26 @@ export interface TellerAskResult {
   suggestedDraft?: Omit<OutboxDraft, 'id' | 'createdAt' | 'status'>;
 }
 
+function pickLocalizedText(language: TellerAskInput['language'], texts: { hi: string; mr: string; en: string }): string {
+  if (language === 'hi') return texts.hi;
+  if (language === 'mr') return texts.mr;
+  return texts.en;
+}
+
 function buildReducedModeReply(
   input: TellerAskInput,
   summary: ReturnType<typeof computeMemberTodaySummary>
 ): TellerAskResult {
   const { question, member, snapshot, language, explanationMode } = input;
   const q = question.toLowerCase();
+  const emergencyNotice = detectSevereSymptoms(question);
 
   if (!snapshot) {
     return {
       text: `${member.name}'s daily clean-air allowance is ${summary.allowanceUg} ug. Live air data for ${input.household.neighborhood} is not loaded yet — fetch live air data on Today or connect to the internet to answer timing and exposure questions.`,
       routeLabel: 'Rules engine (reduced mode)',
       citations: [{ label: 'Allowance', value: `${summary.allowanceUg} ug`, why: summary.allowanceWhy }],
-      emergencyNotice: detectSevereSymptoms(question),
+      emergencyNotice,
     };
   }
 
@@ -69,17 +76,15 @@ function buildReducedModeReply(
   ];
 
   if (q.includes('plant')) {
-    const base =
-      language === 'hi'
-        ? `पौधे घर को सुंदर बनाते हैं, लेकिन कमरे की PM2.5 (${snapshot.current.pm25} ug/m3) कम करने में उनका असर बहुत कम होता है। असल राहत के लिए HEPA प्यूरिफायर या बॉक्स-फैन फिल्टर बेहतर काम करते हैं।`
-        : language === 'mr'
-          ? `घरगुती रोपे छान दिसतात, पण खोलीतील PM2.5 (${snapshot.current.pm25} ug/m3) कमी करण्यावर त्यांचा परिणाम नगण्य असतो. खऱ्या स्वच्छ हवेसाठी HEPA प्युरिफायर किंवा बॉक्स-फॅन फिल्टर अधिक उपयुक्त ठरतो.`
-          : `Houseplants are calming, but real-room studies show they remove negligible PM2.5 at ${snapshot.current.pm25} ug/m3. Running a HEPA purifier or MERV-13 box-fan filter gives measurable reduction.`;
     return {
-      text: base,
+      text: pickLocalizedText(language, {
+        hi: `पौधे घर को सुंदर बनाते हैं, लेकिन कमरे की PM2.5 (${snapshot.current.pm25} ug/m3) कम करने में उनका असर बहुत कम होता है। असल राहत के लिए HEPA प्यूरिफायर या बॉक्स-फैन फिल्टर बेहतर काम करते हैं।`,
+        mr: `घरगुती रोपे छान दिसतात, पण खोलीतील PM2.5 (${snapshot.current.pm25} ug/m3) कमी करण्यावर त्यांचा परिणाम नगण्य असतो. खऱ्या स्वच्छ हवेसाठी HEPA प्युरिफायर किंवा बॉक्स-फॅन फिल्टर अधिक उपयुक्त ठरतो.`,
+        en: `Houseplants are calming, but real-room studies show they remove negligible PM2.5 at ${snapshot.current.pm25} ug/m3. Running a HEPA purifier or MERV-13 box-fan filter gives measurable reduction.`,
+      }),
       routeLabel: 'Rules engine (reduced mode)',
       citations,
-      emergencyNotice: detectSevereSymptoms(question),
+      emergencyNotice,
     };
   }
 
@@ -88,15 +93,14 @@ function buildReducedModeReply(
     const senderLabel = input.household.societyName || `${input.household.neighborhood} Resident`;
     const draftBody = `Date: ${todayStr}\n\nDear Principal / Coordinator,\n\nIn ${input.household.neighborhood}, current live readings show US AQI ${aqi.usAqi} (PM2.5 ${snapshot.current.pm25} ug/m3). For sensitive household members including ${member.name}, we kindly request shifting outdoor assembly and sports out of the ${outlook.worstWindow.start}–${outlook.worstWindow.end} peak into ${outlook.bestWindow.start}–${outlook.bestWindow.end}, and asking pickup vehicles to turn off idling engines.\n\nWarm regards,\n${senderLabel}`;
     return {
-      text:
-        language === 'hi'
-          ? `मैंने स्कूल के लिए एक नोट तैयार किया है जिसमें ${outlook.worstWindow.start}–${outlook.worstWindow.end} के बजाय ${outlook.bestWindow.start}–${outlook.bestWindow.end} में आउटडोर गतिविधि रखने का सुझाव है।`
-          : language === 'mr'
-            ? `मी शाळेसाठी एक विनंती पत्र तयार केले आहे ज्यात ${outlook.worstWindow.start}–${outlook.worstWindow.end} ऐवजी ${outlook.bestWindow.start}–${outlook.bestWindow.end} या स्वच्छ वेळेत मैदानी खेळ घेण्याची सूचना आहे.`
-            : `I drafted a school note for ${input.household.neighborhood} using live AQI ${aqi.usAqi} (PM2.5 ${snapshot.current.pm25} ug/m3), recommending moving outdoor play from ${outlook.worstWindow.start}–${outlook.worstWindow.end} into ${outlook.bestWindow.start}–${outlook.bestWindow.end}. Review it in Outbox.`,
+      text: pickLocalizedText(language, {
+        hi: `मैंने स्कूल के लिए एक नोट तैयार किया है जिसमें ${outlook.worstWindow.start}–${outlook.worstWindow.end} के बजाय ${outlook.bestWindow.start}–${outlook.bestWindow.end} में आउटडोर गतिविधि रखने का सुझाव है।`,
+        mr: `मी शाळेसाठी एक विनंती पत्र तयार केले आहे ज्यात ${outlook.worstWindow.start}–${outlook.worstWindow.end} ऐवजी ${outlook.bestWindow.start}–${outlook.bestWindow.end} या स्वच्छ वेळेत मैदानी खेळ घेण्याची सूचना आहे.`,
+        en: `I drafted a school note for ${input.household.neighborhood} using live AQI ${aqi.usAqi} (PM2.5 ${snapshot.current.pm25} ug/m3), recommending moving outdoor play from ${outlook.worstWindow.start}–${outlook.worstWindow.end} into ${outlook.bestWindow.start}–${outlook.bestWindow.end}. Review it in Outbox.`,
+      }),
       routeLabel: 'Rules engine (reduced mode)',
       citations,
-      emergencyNotice: detectSevereSymptoms(question),
+      emergencyNotice,
       suggestedDraft: {
         kind: 'school_note',
         title: `Outdoor schedule note (${aqi.usAqi} AQI · ${todayStr})`,
@@ -147,12 +151,92 @@ function buildReducedModeReply(
     ? `${member.name} is over today's ${summary.allowanceUg} ug allowance by ${Math.abs(summary.balanceUg)} ug (${summary.usedSoFarUg} ug estimated used so far, ${summary.savedUg} ug logged saved).`
     : `${member.name} has ${summary.balanceUg} ug remaining out of a ${summary.allowanceUg} ug daily allowance (${summary.usedSoFarUg} ug estimated used so far, ${summary.savedUg} ug logged saved).`;
 
+  const recoSuffix = topReco ? ` Suggested next action: ${topReco.title} (+${topReco.savedUg} ug).` : '';
+
   return {
-    text: `${balanceSentence} Live PM2.5 is ${snapshot.current.pm25} ug/m3 (US AQI ${aqi.usAqi}). Cleanest window: ${outlook.bestWindow.start}–${outlook.bestWindow.end}.${topReco ? ` Suggested next action: ${topReco.title} (+${topReco.savedUg} ug).` : ''}`,
+    text: `${balanceSentence} Live PM2.5 is ${snapshot.current.pm25} ug/m3 (US AQI ${aqi.usAqi}). Cleanest window: ${outlook.bestWindow.start}–${outlook.bestWindow.end}.${recoSuffix}`,
     routeLabel: 'Rules engine (reduced mode)',
     citations,
     emergencyNotice: detectSevereSymptoms(question),
   };
+}
+
+async function tryCloudTeller(params: {
+  input: TellerAskInput;
+  summary: ReturnType<typeof computeMemberTodaySummary>;
+  aqiUs: number;
+  outlook: NonNullable<ReturnType<typeof buildOutlookFromSnapshot>>;
+  allowedNumbers: number[];
+  citations: TellerAskResult['citations'];
+  emergencyNotice: boolean;
+}): Promise<TellerAskResult | null> {
+  const { input, summary, aqiUs, outlook, allowedNumbers, citations, emergencyNotice } = params;
+  if (!input.cloudAiConsent || input.offline || !input.snapshot) return null;
+
+  const anonymizedContext = allowListPayload(
+    {
+      cell: input.household.h3Cell,
+      usAqi: aqiUs,
+      pm25: input.snapshot.current.pm25,
+      allowanceUg: summary.allowanceUg,
+      usedUg: summary.usedSoFarUg,
+      savedUg: summary.savedUg,
+      balanceUg: summary.balanceUg,
+      cleanestWindow: `${outlook.bestWindow.start}-${outlook.bestWindow.end}`,
+      peakWindow: `${outlook.worstWindow.start}-${outlook.worstWindow.end}`,
+      topRecommendation: summary.nextSaving?.title ?? '',
+      topSavingUg: summary.nextSaving?.savedUg ?? 0,
+    },
+    [
+      'cell',
+      'usAqi',
+      'pm25',
+      'allowanceUg',
+      'usedUg',
+      'savedUg',
+      'balanceUg',
+      'cleanestWindow',
+      'peakWindow',
+      'topRecommendation',
+      'topSavingUg',
+    ]
+  );
+
+  input.recordPrivacyLog?.({
+    destination: '/api/ai/teller',
+    purpose: 'Teller Q&A (anonymized budget & air summary)',
+    payloadPreview: JSON.stringify(anonymizedContext),
+    route: 'cloud-ai-anon',
+    personalFieldsLeaked: 0,
+  });
+
+  try {
+    const res = await fetch('/api/ai/teller', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      ...(input.signal ? { signal: input.signal } : {}),
+      body: JSON.stringify({
+        question: input.question,
+        language: input.language,
+        explanationMode: input.explanationMode,
+        anonymizedContext,
+      }),
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as { text?: string };
+    const text = data.text?.trim();
+    if (!text) return null;
+    const check = verifyReplyNumbers(text, allowedNumbers);
+    if (!check.safe) return null;
+    return {
+      text: emergencyNotice ? `${text}\n\n${MEDICAL_EMERGENCY_NOTICE}` : text,
+      routeLabel: 'Cloud (anonymized)',
+      citations,
+      emergencyNotice,
+    };
+  } catch {
+    return null;
+  }
 }
 
 export async function askTeller(input: TellerAskInput): Promise<TellerAskResult> {
@@ -230,74 +314,16 @@ export async function askTeller(input: TellerAskInput): Promise<TellerAskResult>
   }
 
   // 2. Try Cloud Anonymized Server Endpoint (/api/ai/teller) if consented and online
-  if (input.cloudAiConsent && !input.offline) {
-    const anonymizedContext = allowListPayload(
-      {
-        cell: input.household.h3Cell,
-        usAqi: aqi.usAqi,
-        pm25: input.snapshot.current.pm25,
-        allowanceUg: summary.allowanceUg,
-        usedUg: summary.usedSoFarUg,
-        savedUg: summary.savedUg,
-        balanceUg: summary.balanceUg,
-        cleanestWindow: `${outlook.bestWindow.start}-${outlook.bestWindow.end}`,
-        peakWindow: `${outlook.worstWindow.start}-${outlook.worstWindow.end}`,
-        topRecommendation: summary.nextSaving?.title ?? '',
-        topSavingUg: summary.nextSaving?.savedUg ?? 0,
-      },
-      [
-        'cell',
-        'usAqi',
-        'pm25',
-        'allowanceUg',
-        'usedUg',
-        'savedUg',
-        'balanceUg',
-        'cleanestWindow',
-        'peakWindow',
-        'topRecommendation',
-        'topSavingUg',
-      ]
-    );
-
-    input.recordPrivacyLog?.({
-      destination: '/api/ai/teller',
-      purpose: 'Teller Q&A (anonymized budget & air summary)',
-      payloadPreview: JSON.stringify(anonymizedContext),
-      route: 'cloud-ai-anon',
-      personalFieldsLeaked: 0,
-    });
-
-    try {
-      const res = await fetch('/api/ai/teller', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        signal: input.signal,
-        body: JSON.stringify({
-          question: input.question,
-          language: input.language,
-          explanationMode: input.explanationMode,
-          anonymizedContext,
-        }),
-      });
-      if (res.ok) {
-        const data = (await res.json()) as { text?: string };
-        if (data.text && data.text.trim()) {
-          const check = verifyReplyNumbers(data.text, allowedNumbers);
-          if (check.safe) {
-            return {
-              text: emergencyNotice ? `${data.text.trim()}\n\n${MEDICAL_EMERGENCY_NOTICE}` : data.text.trim(),
-              routeLabel: 'Cloud (anonymized)',
-              citations,
-              emergencyNotice,
-            };
-          }
-        }
-      }
-    } catch {
-      // fall through to rules engine (reduced mode)
-    }
-  }
+  const cloudReply = await tryCloudTeller({
+    input,
+    summary,
+    aqiUs: aqi.usAqi,
+    outlook,
+    allowedNumbers,
+    citations,
+    emergencyNotice,
+  });
+  if (cloudReply) return cloudReply;
 
   // 3. Reduced Mode Rules Engine Fallback
   const fallback = buildReducedModeReply(input, summary);

@@ -92,6 +92,11 @@ const DIURNAL_FACTORS = [
   0.98, 1.18, 1.26, 1.22, 1.16, 1.13,
 ];
 
+function getAfternoonBoost(hourIdx: number): number {
+  if (hourIdx >= 12 && hourIdx <= 17) return 1.55;
+  return hourIdx >= 6 && hourIdx <= 9 ? 0.65 : 1.0;
+}
+
 export function buildScenarioSnapshot(band: Band, cell = '8760b528cffffff', baseDate = new Date()): AirSnapshot {
   const spec = SCENARIO_SPECS[band];
   const hourly: HourlyPoint[] = [];
@@ -103,11 +108,11 @@ export function buildScenarioSnapshot(band: Band, cell = '8760b528cffffff', base
   for (let i = 0; i < 48; i++) {
     const hourIdx = i % 24;
     const dayDrift = i >= 24 ? 0.94 : 1.0;
-    const factor = DIURNAL_FACTORS[hourIdx] * dayDrift;
+    const factor = (DIURNAL_FACTORS[hourIdx] ?? 1.0) * dayDrift;
     const pm25 = Math.max(2, Math.round(spec.pm25Mean * factor * 10) / 10);
     const { usAqi } = computeAqiFromPm25(pm25);
     const pointDate = new Date(startOfDay.getTime() + i * 3600 * 1000);
-    const afternoonBoost = hourIdx >= 12 && hourIdx <= 17 ? 1.55 : hourIdx >= 6 && hourIdx <= 9 ? 0.65 : 1.0;
+    const afternoonBoost = getAfternoonBoost(hourIdx);
 
     hourly.push({
       t: pointDate.toISOString(),
@@ -123,8 +128,9 @@ export function buildScenarioSnapshot(band: Band, cell = '8760b528cffffff', base
   }
 
   const nowHour = Math.min(23, Math.max(0, baseDate.getHours()));
+  const baseHourPoint = hourly[nowHour] ?? hourly[0] ?? { t: new Date().toISOString(), pm25: spec.pm25Mean, pm10: 0, no2: 0, o3: 0, co: 0, usAqi: 0 };
   const current: HourlyPoint = {
-    ...hourly[nowHour],
+    ...baseHourPoint,
     pm25: spec.pm25Mean,
     usAqi: computeAqiFromPm25(spec.pm25Mean).usAqi,
   };

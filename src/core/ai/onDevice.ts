@@ -90,7 +90,7 @@ export async function runOnDevicePrompt(
     if (g.LanguageModel?.create) {
       const session = await g.LanguageModel.create({ systemPrompt });
       try {
-        return await session.prompt(userPrompt, { signal });
+        return await session.prompt(userPrompt, signal ? { signal } : undefined);
       } finally {
         session.destroy?.();
       }
@@ -98,7 +98,7 @@ export async function runOnDevicePrompt(
     if (g.ai?.languageModel?.create) {
       const session = await g.ai.languageModel.create({ systemPrompt });
       try {
-        return await session.prompt(userPrompt, { signal });
+        return await session.prompt(userPrompt, signal ? { signal } : undefined);
       } finally {
         session.destroy?.();
       }
@@ -135,7 +135,7 @@ export async function runOnDeviceImagePrompt(
               ],
             },
           ],
-          { signal }
+          signal ? { signal } : undefined
         );
       } finally {
         session.destroy?.();

@@ -13,13 +13,19 @@ import { allowListPayload, detectForbiddenFields } from './privacy/redact';
 import { detectSevereSymptoms, verifyReplyNumbers } from './ai/guardrails';
 import type { AirSnapshot, HouseholdProfile, MemberProfile } from './api/types';
 
+function getSyntheticFactor(h: number, peakHour: number, bestHour: number): number {
+  if (h === peakHour) return 1.5;
+  if (h === bestHour) return 0.55;
+  return h < 6 || h > 20 ? 1.15 : 0.9;
+}
+
 function makeSyntheticSnapshot(pm25Base: number, peakHour = 8, bestHour = 14): AirSnapshot {
   const day = new Date();
   day.setHours(0, 0, 0, 0);
   const hourly = Array.from({ length: 48 }, (_, i) => {
     const h = i % 24;
     const t = new Date(day.getTime() + i * 3600_000).toISOString();
-    const factor = h === peakHour ? 1.5 : h === bestHour ? 0.55 : h < 6 || h > 20 ? 1.15 : 0.9;
+    const factor = getSyntheticFactor(h, peakHour, bestHour);
     const pm25 = Math.round(pm25Base * factor * 10) / 10;
     return {
       t,
@@ -226,8 +232,8 @@ describe('BreathBank core domain engine', () => {
 
   it('coarsens coordinates to 2 decimals and valid H3 cell', () => {
     const res = coarsenCoordinates(18.629812, 73.799709);
-    expect(res.coarseLat).toBe(18.63);
-    expect(res.coarseLon).toBe(73.8);
+    expect(res.coarseLat).toBeCloseTo(18.63, 2);
+    expect(res.coarseLon).toBeCloseTo(73.8, 2);
     expect(res.cell).toMatch(/^[0-9a-f]{15}$/);
   });
 

@@ -37,8 +37,8 @@ export class MockApi implements BreathBankApi {
   }
 
   async getAir(lat: number, lon: number, scenario: Band = 'hazy'): Promise<AirSnapshot> {
-    const loc =
-      DEMO_LOCATIONS.find((l) => Math.abs(l.lat - lat) < 0.25 && Math.abs(l.lon - lon) < 0.25) ?? DEMO_LOCATIONS[0];
+    const matched = DEMO_LOCATIONS.find((l) => Math.abs(l.lat - lat) < 0.25 && Math.abs(l.lon - lon) < 0.25);
+    const loc = matched ?? DEMO_LOCATIONS[0] ?? { h3Cell: '8929a30d4a3ffff', lat, lon, name: 'Unknown' };
     return buildScenarioSnapshot(scenario, loc.h3Cell);
   }
 

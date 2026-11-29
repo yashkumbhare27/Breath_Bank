@@ -34,6 +34,180 @@ function ageToGroup(age: number): AgeGroup {
   return 'adult';
 }
 
+function getAvatarForAge(age: number): string {
+  if (age <= 12) return '🧒';
+  return age >= 60 ? '🧓' : '🧑';
+}
+
+function getDarkModeLabel(darkModeOverride: boolean | null): string {
+  if (darkModeOverride === null) return 'Follows air & time automatically';
+  return darkModeOverride ? 'Locked to dark mode' : 'Locked to light mode';
+}
+
+interface MemberRosterRowProps {
+  member: MemberProfile;
+  isEditing: boolean;
+  canDelete: boolean;
+  onToggleEdit: () => void;
+  onDelete: () => void;
+  onUpdate: (patch: Partial<MemberProfile>) => void;
+  onToggleCondition: (cond: HealthCondition) => void;
+}
+
+const MemberRosterRow: React.FC<MemberRosterRowProps> = ({
+  member: m,
+  isEditing,
+  canDelete,
+  onToggleEdit,
+  onDelete,
+  onUpdate,
+  onToggleCondition,
+}) => {
+  const allowance = computeAllowance(m).allowanceUg;
+  return (
+    <div className="py-3 space-y-2">
+      <div className="flex items-center justify-between gap-2">
+        <div>
+          <p className="text-xs font-bold text-[var(--bb-ink)]">
+            {m.name} · {m.ageYears}y
+          </p>
+          <p className="text-xs text-[var(--bb-muted)] font-mono-num">
+            Budget {allowance} ug · {m.commuteMode} ({m.commuteKm} km) ·{' '}
+            {m.conditions.length ? m.conditions.join(', ') : 'no conditions'}
+          </p>
+        </div>
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={onToggleEdit}
+            aria-label={`Edit ${m.name}`}
+            className="min-w-[34px] min-h-[34px] flex items-center justify-center rounded-lg text-[var(--bb-muted)] hover:text-[var(--bb-accent)]"
+          >
+            <Pencil className="w-3.5 h-3.5" />
+          </button>
+          {canDelete && (
+            <button
+              type="button"
+              onClick={onDelete}
+              aria-label={`Remove ${m.name}`}
+              className="min-w-[34px] min-h-[34px] flex items-center justify-center rounded-lg text-[var(--bb-muted)] hover:text-[var(--bb-over)]"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+      </div>
+
+      {isEditing && (
+        <div className="p-3 rounded-lg bg-[var(--bb-receipt)] border border-[var(--bb-border)] space-y-2 text-xs">
+          <div className="grid grid-cols-2 gap-2">
+            <input
+              type="text"
+              value={m.name}
+              onChange={(e) => onUpdate({ name: e.target.value })}
+              aria-label="Member name"
+              className="min-h-[34px] px-2.5 rounded bg-[var(--bb-surface)] border border-[var(--bb-border)] text-[var(--bb-ink)]"
+            />
+            <input
+              type="number"
+              min={0}
+              max={110}
+              value={m.ageYears}
+              onChange={(e) => {
+                const age = Math.max(0, Math.min(110, Number(e.target.value) || 0));
+                onUpdate({
+                  ageYears: age,
+                  ageGroup: ageToGroup(age),
+                  roleLabel: `${age}y · ${m.commuteMode}`,
+                });
+              }}
+              aria-label="Member age years"
+              className="min-h-[34px] px-2.5 rounded bg-[var(--bb-surface)] border border-[var(--bb-border)] text-[var(--bb-ink)] font-mono-num"
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-2">
+            <select
+              value={m.commuteMode}
+              onChange={(e) => onUpdate({ commuteMode: e.target.value as CommuteMode })}
+              aria-label="Commute mode"
+              className="min-h-[34px] px-2 rounded bg-[var(--bb-surface)] border border-[var(--bb-border)] text-[var(--bb-ink)]"
+            >
+              <option value="walk">Walk</option>
+              <option value="cycle">Cycle</option>
+              <option value="two_wheeler">Two-wheeler</option>
+              <option value="metro">Metro</option>
+              <option value="bus">Bus</option>
+              <option value="car">Car</option>
+            </select>
+            <input
+              type="number"
+              min={0}
+              max={120}
+              value={m.commuteKm}
+              onChange={(e) => onUpdate({ commuteKm: Math.max(0, Number(e.target.value) || 0) })}
+              aria-label="Commute km one way"
+              className="min-h-[34px] px-2.5 rounded bg-[var(--bb-surface)] border border-[var(--bb-border)] text-[var(--bb-ink)] font-mono-num"
+            />
+          </div>
+
+          <div className="flex flex-wrap gap-2 pt-1">
+            {(['asthma', 'copd', 'heart', 'pregnancy', 'allergy'] as HealthCondition[]).map((c) => (
+              <label key={c} className="inline-flex items-center gap-1 capitalize">
+                <input
+                  type="checkbox"
+                  checked={m.conditions.includes(c)}
+                  onChange={() => onToggleCondition(c)}
+                  className="accent-[var(--bb-accent)]"
+                />
+                <span>{c}</span>
+              </label>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+interface PrivacySwitchRowProps {
+  title: React.ReactNode;
+  description: string;
+  checked: boolean;
+  activeColor?: string;
+  activeTextColor?: string;
+  onToggle: () => void;
+}
+
+const PrivacySwitchRow: React.FC<PrivacySwitchRowProps> = ({
+  title,
+  description,
+  checked,
+  activeColor = 'var(--bb-saved)',
+  activeTextColor = '#FFFFFF',
+  onToggle,
+}) => (
+  <div className="py-3 flex items-center justify-between gap-3">
+    <div>
+      <p className="text-xs font-semibold text-[var(--bb-ink)] flex items-center gap-1.5">{title}</p>
+      <p className="text-xs text-[var(--bb-muted)]">{description}</p>
+    </div>
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      onClick={onToggle}
+      className="min-h-[36px] px-3 rounded-lg font-mono-num text-xs font-semibold border border-[var(--bb-border)] shrink-0"
+      style={{
+        backgroundColor: checked ? activeColor : 'transparent',
+        color: checked ? activeTextColor : 'var(--bb-ink)',
+      }}
+    >
+      {checked ? 'ON' : 'OFF'}
+    </button>
+  </div>
+);
+
 export const YouScreen: React.FC = () => {
   const demoMode = useAppStore((s) => s.demoMode);
   const enterDemoMode = useAppStore((s) => s.enterDemoMode);
@@ -76,7 +250,7 @@ export const YouScreen: React.FC = () => {
       commuteStartHour: 8,
       outdoorHabits: age <= 12 ? ['school_run'] : ['errands'],
       windowHabitHours: [7, 8],
-      avatarEmoji: age <= 12 ? '🧒' : age >= 60 ? '🧓' : '🧑',
+      avatarEmoji: getAvatarForAge(age),
     };
     addMember(member);
     setNewName('');
@@ -147,11 +321,7 @@ export const YouScreen: React.FC = () => {
             <div>
               <p className="text-xs font-semibold text-[var(--bb-ink)]">Color theme mode</p>
               <p className="text-xs text-[var(--bb-muted)]">
-                {settings.darkModeOverride === null
-                  ? 'Follows air & time automatically'
-                  : settings.darkModeOverride
-                    ? 'Locked to dark mode'
-                    : 'Locked to light mode'}
+                {getDarkModeLabel(settings.darkModeOverride)}
               </p>
             </div>
             <div className="inline-flex p-1 rounded-lg border border-[var(--bb-border)] bg-[var(--bb-receipt)]">
@@ -326,117 +496,18 @@ export const YouScreen: React.FC = () => {
               </div>
             ) : (
               <div className="divide-y divide-[var(--bb-border)] border-t border-b border-[var(--bb-border)]">
-                {household.members.map((m) => {
-                  const isEditing = editingId === m.id;
-                  const allowance = computeAllowance(m).allowanceUg;
-                  return (
-                    <div key={m.id} className="py-3 space-y-2">
-                      <div className="flex items-center justify-between gap-2">
-                        <div>
-                          <p className="text-xs font-bold text-[var(--bb-ink)]">
-                            {m.name} · {m.ageYears}y
-                          </p>
-                          <p className="text-xs text-[var(--bb-muted)] font-mono-num">
-                            Budget {allowance} ug · {m.commuteMode} ({m.commuteKm} km) · {m.conditions.length ? m.conditions.join(', ') : 'no conditions'}
-                          </p>
-                        </div>
-                        <div className="flex items-center gap-1">
-                          <button
-                            type="button"
-                            onClick={() => setEditingId(isEditing ? null : m.id)}
-                            aria-label={`Edit ${m.name}`}
-                            className="min-w-[34px] min-h-[34px] flex items-center justify-center rounded-lg text-[var(--bb-muted)] hover:text-[var(--bb-accent)]"
-                          >
-                            <Pencil className="w-3.5 h-3.5" />
-                          </button>
-                          {household.members.length > 1 && (
-                            <button
-                              type="button"
-                              onClick={() => deleteMember(m.id)}
-                              aria-label={`Remove ${m.name}`}
-                              className="min-w-[34px] min-h-[34px] flex items-center justify-center rounded-lg text-[var(--bb-muted)] hover:text-[var(--bb-over)]"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          )}
-                        </div>
-                      </div>
-
-                      {isEditing && (
-                        <div className="p-3 rounded-lg bg-[var(--bb-receipt)] border border-[var(--bb-border)] space-y-2 text-xs">
-                          <div className="grid grid-cols-2 gap-2">
-                            <input
-                              type="text"
-                              value={m.name}
-                              onChange={(e) => updateMember(m.id, { name: e.target.value })}
-                              aria-label="Member name"
-                              className="min-h-[34px] px-2.5 rounded bg-[var(--bb-surface)] border border-[var(--bb-border)] text-[var(--bb-ink)]"
-                            />
-                            <input
-                              type="number"
-                              min={0}
-                              max={110}
-                              value={m.ageYears}
-                              onChange={(e) => {
-                                const age = Math.max(0, Math.min(110, Number(e.target.value) || 0));
-                                updateMember(m.id, {
-                                  ageYears: age,
-                                  ageGroup: ageToGroup(age),
-                                  roleLabel: `${age}y · ${m.commuteMode}`,
-                                });
-                              }}
-                              aria-label="Member age years"
-                              className="min-h-[34px] px-2.5 rounded bg-[var(--bb-surface)] border border-[var(--bb-border)] text-[var(--bb-ink)] font-mono-num"
-                            />
-                          </div>
-
-                          <div className="grid grid-cols-2 gap-2">
-                            <select
-                              value={m.commuteMode}
-                              onChange={(e) =>
-                                updateMember(m.id, { commuteMode: e.target.value as CommuteMode })
-                              }
-                              aria-label="Commute mode"
-                              className="min-h-[34px] px-2 rounded bg-[var(--bb-surface)] border border-[var(--bb-border)] text-[var(--bb-ink)]"
-                            >
-                              <option value="walk">Walk</option>
-                              <option value="cycle">Cycle</option>
-                              <option value="two_wheeler">Two-wheeler</option>
-                              <option value="metro">Metro</option>
-                              <option value="bus">Bus</option>
-                              <option value="car">Car</option>
-                            </select>
-                            <input
-                              type="number"
-                              min={0}
-                              max={120}
-                              value={m.commuteKm}
-                              onChange={(e) =>
-                                updateMember(m.id, { commuteKm: Math.max(0, Number(e.target.value) || 0) })
-                              }
-                              aria-label="Commute km one way"
-                              className="min-h-[34px] px-2.5 rounded bg-[var(--bb-surface)] border border-[var(--bb-border)] text-[var(--bb-ink)] font-mono-num"
-                            />
-                          </div>
-
-                          <div className="flex flex-wrap gap-2 pt-1">
-                            {(['asthma', 'copd', 'heart', 'pregnancy', 'allergy'] as HealthCondition[]).map((c) => (
-                              <label key={c} className="inline-flex items-center gap-1 capitalize">
-                                <input
-                                  type="checkbox"
-                                  checked={m.conditions.includes(c)}
-                                  onChange={() => toggleCondition(m, c)}
-                                  className="accent-[var(--bb-accent)]"
-                                />
-                                <span>{c}</span>
-                              </label>
-                            ))}
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
+                {household.members.map((m) => (
+                  <MemberRosterRow
+                    key={m.id}
+                    member={m}
+                    isEditing={editingId === m.id}
+                    canDelete={household.members.length > 1}
+                    onToggleEdit={() => setEditingId(editingId === m.id ? null : m.id)}
+                    onDelete={() => deleteMember(m.id)}
+                    onUpdate={(patch) => updateMember(m.id, patch)}
+                    onToggleCondition={(c) => toggleCondition(m, c)}
+                  />
+                ))}
               </div>
             )}
 
@@ -504,7 +575,13 @@ export const YouScreen: React.FC = () => {
                 </div>
                 <button
                   type="button"
-                  onClick={() => void (demoMode ? exitDemoMode(false) : enterDemoMode())}
+                  onClick={() => {
+                    if (demoMode) {
+                      exitDemoMode(false);
+                    } else {
+                      enterDemoMode();
+                    }
+                  }}
                   className="min-h-[36px] px-3 rounded-lg font-semibold text-xs border border-[var(--bb-border)] shrink-0"
                   style={{
                     backgroundColor: demoMode ? 'var(--bb-over)' : 'var(--bb-receipt)',
@@ -515,74 +592,33 @@ export const YouScreen: React.FC = () => {
                 </button>
               </div>
 
-              <div className="py-3 flex items-center justify-between gap-3">
-                <div>
-                  <p className="text-xs font-semibold text-[var(--bb-ink)] flex items-center gap-1.5">
+              <PrivacySwitchRow
+                title={
+                  <>
                     <Bell className="w-3.5 h-3.5 text-[var(--bb-accent)]" />
                     <span>Local Window Reminders</span>
-                  </p>
-                  <p className="text-xs text-[var(--bb-muted)]">
-                    Browser notification when cleanest or peak haze window arrives.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={settings.remindersEnabled}
-                  onClick={() => void handleToggleReminders()}
-                  className="min-h-[36px] px-3 rounded-lg font-mono-num text-xs font-semibold border border-[var(--bb-border)] shrink-0"
-                  style={{
-                    backgroundColor: settings.remindersEnabled ? 'var(--bb-saved)' : 'transparent',
-                    color: settings.remindersEnabled ? '#FFFFFF' : 'var(--bb-ink)',
-                  }}
-                >
-                  {settings.remindersEnabled ? 'ON' : 'OFF'}
-                </button>
-              </div>
+                  </>
+                }
+                description="Browser notification when cleanest or peak haze window arrives."
+                checked={settings.remindersEnabled}
+                onToggle={() => void handleToggleReminders()}
+              />
 
-              <div className="py-3 flex items-center justify-between gap-3">
-                <div>
-                  <p className="text-xs font-semibold text-[var(--bb-ink)]">Cloud AI Teller (anonymized)</p>
-                  <p className="text-xs text-[var(--bb-muted)]">
-                    Uses Gemini server-side with zero personal names or health conditions.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={settings.cloudAiConsent}
-                  onClick={() => updateSettings({ cloudAiConsent: !settings.cloudAiConsent })}
-                  className="min-h-[36px] px-3 rounded-lg font-mono-num text-xs font-semibold border border-[var(--bb-border)] shrink-0"
-                  style={{
-                    backgroundColor: settings.cloudAiConsent ? 'var(--bb-saved)' : 'transparent',
-                    color: settings.cloudAiConsent ? '#FFFFFF' : 'var(--bb-ink)',
-                  }}
-                >
-                  {settings.cloudAiConsent ? 'ON' : 'OFF'}
-                </button>
-              </div>
+              <PrivacySwitchRow
+                title="Cloud AI Teller (anonymized)"
+                description="Uses Gemini server-side with zero personal names or health conditions."
+                checked={settings.cloudAiConsent}
+                onToggle={() => updateSettings({ cloudAiConsent: !settings.cloudAiConsent })}
+              />
 
-              <div className="py-3 flex items-center justify-between gap-3">
-                <div>
-                  <p className="text-xs font-semibold text-[var(--bb-ink)]">Earth View Map Tiles</p>
-                  <p className="text-xs text-[var(--bb-muted)]">
-                    Off in strict privacy mode so viewed area is never sent to map servers.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={settings.earthViewEnabled}
-                  onClick={() => updateSettings({ earthViewEnabled: !settings.earthViewEnabled })}
-                  className="min-h-[36px] px-3 rounded-lg font-mono-num text-xs font-semibold border border-[var(--bb-border)] shrink-0"
-                  style={{
-                    backgroundColor: settings.earthViewEnabled ? 'var(--bb-accent)' : 'transparent',
-                    color: settings.earthViewEnabled ? 'var(--bb-accent-ink)' : 'var(--bb-ink)',
-                  }}
-                >
-                  {settings.earthViewEnabled ? 'ON' : 'OFF'}
-                </button>
-              </div>
+              <PrivacySwitchRow
+                title="Earth View Map Tiles"
+                description="Off in strict privacy mode so viewed area is never sent to map servers."
+                checked={settings.earthViewEnabled}
+                activeColor="var(--bb-accent)"
+                activeTextColor="var(--bb-accent-ink)"
+                onToggle={() => updateSettings({ earthViewEnabled: !settings.earthViewEnabled })}
+              />
             </div>
 
             <div className="grid grid-cols-2 gap-3 pt-2">
